@@ -309,4 +309,30 @@ public class PortalTextFitTests
             for (int y = r.Top; y < r.Bottom; y++) for (int x = r.Left; x < r.Right; x++) if (Differs(win.GetPixel(x, y), win.GetPixel(r.Left + 2, r.Top + 2))) ink++;
             Assert.True(ink > 100, $"{scale:0.##}×: the disabled button shows no text ({ink} px)");
         }, handSet: false);
+
+    // Found on a laptop with several monitors at different scales (v5.4.3 investigation): the panel can be moved between them, and
+    // WinForms' own rescale then runs before ours. Every text must still fit at the NEW scale and the layout must equal a fresh one.
+    [Theory]
+    [InlineData(120, 96)]
+    [InlineData(96, 120)]
+    [InlineData(96, 144)]
+    [InlineData(144, 96)]
+    [InlineData(120, 144)]
+    [InlineData(192, 120)]
+    public void After_the_window_moves_to_a_monitor_with_another_scale_every_text_still_fits_like_a_fresh_layout(int fromDpi, int toDpi)
+        => WithPanel(fromDpi / 96f, f =>
+        {
+            // the test host is not per-monitor aware, so Windows would ignore a real WM_DPICHANGED here; call the handler's own step
+            // (the real message path is exercised on a per-monitor-aware process by `--dump-portal --simulate-dpi`)
+            f.RescaleTo(toDpi);
+            f.FitTo(new Rectangle(-32000, -32000, 6000, 8000), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            float scale = toDpi / 96f;
+            NoProblems(Audit(f, scale), $"after a DPI change {fromDpi}->{toDpi}");
+            var (card, col) = (f.CardWidthPx, f.LabelColumnPx);
+            f.RescaleTo(fromDpi); f.RescaleTo(toDpi);
+            f.FitTo(new Rectangle(-32000, -32000, 6000, 8000), reposition: false);
+            Assert.Equal((card, col), (f.CardWidthPx, f.LabelColumnPx));
+            NoProblems(Audit(f, scale), $"after a DPI round trip {fromDpi}->{toDpi}");
+        });
 }

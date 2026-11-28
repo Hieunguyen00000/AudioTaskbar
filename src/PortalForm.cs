@@ -518,10 +518,12 @@ internal sealed class PortalForm : Form
     protected override void OnDpiChanged(DpiChangedEventArgs e)
     {
         base.OnDpiChanged(e);
-        _builtDpi = e.DeviceDpiNew;
-        ApplyScale(e.DeviceDpiNew / 96f);
+        RescaleTo(e.DeviceDpiNew);
         FitToScreen(reposition: true);
     }
+
+    /// <summary>Re-lays the panel out for a new monitor scale; called after WinForms' own DPI rescale, which it overrides.</summary>
+    internal void RescaleTo(int dpi) { _builtDpi = dpi; ApplyScale(dpi / 96f); }
 
     /// <summary>Controls with hand-drawn parts (check box, drop-down chevron, slider, section header) that follow the scale.</summary>
     private interface IScaled { float K { get; set; } }
