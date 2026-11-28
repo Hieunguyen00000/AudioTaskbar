@@ -1215,9 +1215,12 @@ internal sealed partial class DioramaRenderer
         double p = DebugTrainCycle ?? SceneMath.TrainProgress(_trainPhase0, time, period);
         var ts = TrainCycle.Evaluate(p, _w, trainW, stopLeft);
         _trainState = ts;
+        // The platform is a fixture of the scene: always paint it, even when the train is off the bar
+        // (Away phase). v5.4.2 drew it only after the Visible early-return, so the station vanished with the train.
         if (!ts.Visible)
         {
             TrainProgress = -1f; TrainSpeed = 1f; _headX0 = -1; _frost = 0;
+            DrawStation(g, mood, time, ts);
             return;
         }
         _trainX = ts.X;

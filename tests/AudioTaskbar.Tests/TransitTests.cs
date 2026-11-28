@@ -473,6 +473,45 @@ public class TransitRenderTests
     }
 
     [Fact]
+    public void The_station_stays_drawn_across_the_whole_train_cycle_including_when_the_train_is_off_screen()
+    {
+        var off = Render(false, false, null, null);
+
+        // Mid-Away: the train is fully off the bar. v5.4.2 early-returned out of DrawTrain here
+        // and the platform vanished with it.
+        double awayP = TransitMath.StartOf(TrainCycle.Plan, (int)TrainPhase.Away)
+            + TrainCycle.Plan[(int)TrainPhase.Away].Frac * 0.5;
+        var away = Render(false, true, null, awayP);
+        Assert.True(Diff(off, away) > 30, "station missing while the train is away");
+
+        var points = new List<(string Name, double P)>();
+        foreach (TrainPhase ph in Enum.GetValues<TrainPhase>())
+        {
+            double start = TransitMath.StartOf(TrainCycle.Plan, (int)ph);
+            double frac = TrainCycle.Plan[(int)ph].Frac;
+            foreach (var t in new[] { 0.05, 0.5, 0.95 })
+                points.Add(($"{ph}@{t}", start + frac * t));
+        }
+        // Late Depart, just before the cycle wraps: the train's left edge is at the right of the bar.
+        points.Add(("Depart@end", TransitMath.StartOf(TrainCycle.Plan, (int)TrainPhase.Depart)
+            + TrainCycle.Plan[(int)TrainPhase.Depart].Frac * 0.995));
+
+        foreach (var (name, p) in points)
+        {
+            var frame = Render(false, true, null, p);
+            Assert.True(Diff(off, frame) > 30, $"{name}: station missing at p={p:F4}");
+        }
+
+        // After the train has left the platform, the station itself must stay in the same place
+        // as during Away. Default cutouts leave a 90-420 free span; the slab is clamped to 171-339.
+        const int platL = 171, platR = 339;
+        double lateDepart = TransitMath.StartOf(TrainCycle.Plan, (int)TrainPhase.Depart)
+            + TrainCycle.Plan[(int)TrainPhase.Depart].Frac * 0.85;
+        var departed = Render(false, true, null, lateDepart);
+        Assert.True(Diff(away, departed, platL, platR) < 8, "station moved or vanished after the train left the platform");
+    }
+
+    [Fact]
     public void A_narrow_bar_with_small_gaps_still_shows_the_plane()
     {
         const int w = 700;
