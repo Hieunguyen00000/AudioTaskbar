@@ -87,7 +87,7 @@ public class PortalDpiTests
                 Assert.True(l.Height <= l.Font.Height * 1.6, $"{scale:0.##}×: label '{l.Text}' wraps ({l.Height} px tall)");
                 int pref = l.GetPreferredSize(Size.Empty).Width;
                 Assert.True(l.Width >= pref, $"{scale:0.##}×: label '{l.Text}' is cut ({l.Width} < {pref})");
-                Assert.True(l.Right <= f.LabelColumnPx, $"{scale:0.##}×: label '{l.Text}' runs into the value column");
+                Assert.True(l.Right + l.Margin.Right <= ((TableLayoutPanel)l.Parent!).Padding.Left + f.LabelColumnPx, $"{scale:0.##}×: label '{l.Text}' runs into the value column (right {l.Right}, column {f.LabelColumnPx}, width {l.Width}, min {l.MinimumSize}, pref {pref}, margin {l.Margin.Horizontal})");
             }
             foreach (var text in new[] { "Chim, đèn phố, đom đóm", "Hiện quanh icon ứng dụng", "Xe, thuyền theo khu vực", "Mưa, tuyết, sấm chớp", "Tự phối theo cảnh" })
             {

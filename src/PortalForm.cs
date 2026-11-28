@@ -49,15 +49,15 @@ internal sealed class PortalForm : Form
     private readonly CheckBox _startMin = Check("Mở ẩn xuống khay (không hiện cửa sổ này)");
     private readonly Label _updVersion = new() { AutoSize = true };
     private readonly Label _updStatus = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
-    private readonly Button _updCheck = new() { Text = UpdateButtonText, AutoSize = true };
+    private readonly Button _updCheck = new DarkButton { Text = UpdateButtonText, AutoSize = true };
     private readonly ProgressBar _updBar = new() { Height = 8, Dock = DockStyle.Fill, Visible = false, Style = ProgressBarStyle.Continuous };
-    private readonly Button _save = new() { Text = SaveButtonText };
+    private readonly Button _save = new DarkButton { Text = SaveButtonText };
     private readonly Label _dirty = new() { AutoSize = true };
     private readonly DarkSlider _master = new() { Width = 230 };
     private readonly Label _masterVal = new() { AutoSize = true, Width = 40 };
     private readonly Dictionary<string, (DarkSlider Slider, Label Value)> _fx = new();
     private readonly CheckBox _autoMix = Check("Tự phối theo cảnh");
-    private readonly Button _remix = new() { Text = "Phối lại theo cảnh", AutoSize = true };
+    private readonly Button _remix = new DarkButton { Text = "Phối lại theo cảnh", AutoSize = true };
     private Expander? _soundExp, _settingsExp;
     private FlowLayoutPanel? _stack;
     private bool _scrolling;
@@ -167,6 +167,16 @@ internal sealed class PortalForm : Form
     internal NumericUpDown SeasonMinutesBox => _seasonMin;
     internal CheckBox AutoMixBox => _autoMix;
     internal Button RemixButton => _remix;
+    /// <summary>The "Âm thanh nền" section (header and body), for previews.</summary>
+    internal Control SoundSection => _soundExp!;
+    /// <summary>Colours a button paints its text, fill and border with right now (enabled or disabled), for the contrast tests.</summary>
+    internal (Color Text, Color Fill, Color Border) ButtonColors(Button b) => ((DarkButton)b).Colors();
+    internal static double Contrast(Color a, Color b)
+    {
+        static double L(Color c) { static double f(int v) { double x = v / 255.0; return x <= 0.03928 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * f(c.R) + 0.7152 * f(c.G) + 0.0722 * f(c.B); }
+        double l1 = L(a), l2 = L(b);
+        return (Math.Max(l1, l2) + 0.05) / (Math.Min(l1, l2) + 0.05);
+    }
     internal Label EffectValueLabel(string id) => _fx[id].Value;
     internal CheckBox TrainBox => _train;
     internal CheckBox PlaneBox => _plane;
@@ -237,6 +247,7 @@ internal sealed class PortalForm : Form
             _logical[c] = new Logical(c.Margin, c.Padding, sized ? c.Size : null, c.Parent is InputFrame ? c.Location : null,
                 c.MinimumSize, c.MaximumSize, c.Font.SizeInPoints, c.Font.Style, c.Font.FontFamily.Name,
                 c is ComboBox cb ? cb.ItemHeight : null);
+            if (c is Label lab) lab.TextChanged += (_, _) => { if (!IsDisposed) EnsureRoom(lab); };
             if (c is TableLayoutPanel t)
                 _logicalRows[t] = t.RowStyles.Cast<RowStyle>().Select(r => (r.SizeType, r.Height)).ToArray();
         }
@@ -290,7 +301,7 @@ internal sealed class PortalForm : Form
         // can return the size cached for the previous scale while layout is suspended.
         else if (c is FlowLayoutPanel { FlowDirection: FlowDirection.LeftToRight, WrapContents: false } flow)
             w = flow.Controls.Cast<Control>().Where(VisibleSelf).Sum(PreferredWidth) + flow.Padding.Horizontal;
-        else w = c.AutoSize ? c.GetPreferredSize(Size.Empty).Width : c.Width;
+        else w = c.AutoSize ? Math.Max(c.GetPreferredSize(Size.Empty).Width, c.MinimumSize.Width) : c.Width;
         return w + c.Margin.Horizontal;
     }
 
@@ -340,9 +351,14 @@ internal sealed class PortalForm : Form
 
             // Texts that change while the panel is open get the width of their longest form, so nothing moves or clips later.
             FixWidth(_masterVal, "100%");
-            foreach (var (_, pair) in _fx) FixWidth(pair.Value, "100% · tự");
+            foreach (var (_, pair) in _fx) FixWidth(pair.Value, "100% · tự phối");
             FixWidth(_dirty, "● Chưa lưu", "✓ Đã lưu");
             FixWidth(_hotkeyNote, "✓ đang dùng", "⚠ bị app khác chiếm");
+            foreach (var c in Descendants(this, includeCollapsed: true))
+            {
+                if (c is Label lab && !_reserve.ContainsKey(lab)) EnsureRoom(lab);
+                else if (c is Button btn) EnsureRoom(btn);
+            }
 
             var (labelCol, cardW) = Measure();
             LabelColumnPx = labelCol;
@@ -357,12 +373,18 @@ internal sealed class PortalForm : Form
                 int inner = cardW - g.Padding.Horizontal - card.Padding.Horizontal;
                 foreach (Control c in g.Controls)
                 {
-                    if (_wrapLabels.Contains(c)) c.MaximumSize = new Size(inner - c.Margin.Horizontal, 0);
+                    if (_wrapLabels.Contains(c))
+                    {
+                        c.MaximumSize = new Size(inner - c.Margin.Horizontal, 0);
+                        // a wrapped paragraph is as tall as its lines plus a little, never measured shorter than it draws
+                        int lines = TextRenderer.MeasureText(c.Text, c.Font, new Size(c.MaximumSize.Width, int.MaxValue), TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak).Height;
+                        c.MinimumSize = new Size(0, lines + Px(3));
+                    }
                     else if (c is Label { AutoSize: false } info) info.Width = inner - labelCol - info.Margin.Horizontal;
                 }
             }
             _updStatus.MaximumSize = new Size(cardW - Px(40), 0);
-            if (_header is not null) _header.Width = cardW;
+            if (_header is not null) { _header.Width = cardW; _header.Height = _header.RowStyles.Cast<RowStyle>().Sum(r => (int)MathF.Ceiling(r.Height)); }
             foreach (var e in Descendants(this, includeCollapsed: true).OfType<ExpanderHeader>()) e.Width = cardW;
             LayoutFooter();
         }
@@ -382,10 +404,51 @@ internal sealed class PortalForm : Form
         PerformLayout();
     }
 
+    /// <summary>Labels whose text changes while the panel is open: the longest text each one can show (width is reserved for it).</summary>
+    private readonly Dictionary<Label, string[]> _reserve = new();
+
     private void FixWidth(Label l, params string[] texts)
     {
-        int w = texts.Max(t => TextRenderer.MeasureText(t, l.Font).Width) + l.Padding.Horizontal;
-        l.MinimumSize = new Size(w, 0);
+        _reserve[l] = texts;
+        EnsureRoom(l);
+    }
+
+    private static readonly TextFormatFlags RawText = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+
+    /// <summary>Taller than any line: Vietnamese stacks two marks on a capital (Ế, Ộ, Ẳ) and hangs one below (ệ, ạ).</summary>
+    private const string TallSample = "ẾỘẲ gỵệ";
+
+    /// <summary>
+    /// v5.4.3: every one-line label is wider than its text by a few pixels and taller than the tallest Vietnamese line, whatever
+    /// the scale. A label that is exactly as wide as the text it was measured for loses its last pixel column as soon as the
+    /// text is drawn with a slightly different advance width (another Segoe UI build, ClearType on or off, a fractional scale).
+    /// The room is a MinimumSize, so the layout sees it too: rows, cards and the window grow with it.
+    /// </summary>
+    private void EnsureRoom(Label l)
+    {
+        if (l.MaximumSize.Width > 0 || !l.AutoSize || _wrapLabels.Contains(l)) return;
+        var texts = _reserve.TryGetValue(l, out var t) ? t : new[] { l.Text };
+        var logical = _logical.TryGetValue(l, out var lg) ? ScaleSize(lg.Min) : Size.Empty;
+        var huge = new Size(int.MaxValue, int.MaxValue);
+        // Measured the way a label draws (with the GDI side padding), then a few pixels more.
+        int w = texts.Where(x => x.Length > 0).Select(x => TextRenderer.MeasureText(x, l.Font, huge, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width).DefaultIfEmpty(0).Max();
+        if (w > 0) w += Px(3) + l.Padding.Horizontal;
+        int h = TextRenderer.MeasureText(TallSample, l.Font, huge, RawText).Height + Px(2) + l.Padding.Vertical;
+        var min = new Size(Math.Max(logical.Width, w), Math.Max(logical.Height, h));
+        if (l.MinimumSize != min) l.MinimumSize = min;
+    }
+
+    /// <summary>A button is at least as wide and tall as its text plus its padding, its 1-px border and some air on every side.</summary>
+    private void EnsureRoom(Button b)
+    {
+        if (!b.AutoSize) return;
+        var huge = new Size(int.MaxValue, int.MaxValue);
+        var m = TextRenderer.MeasureText(b.Text, b.Font, huge, RawText);
+        int th = Math.Max(m.Height, TextRenderer.MeasureText(TallSample, b.Font, huge, RawText).Height);
+        var min = new Size(m.Width + b.Padding.Horizontal + 2 + 2 * Px(8), th + b.Padding.Vertical + 2 + 2 * Px(4));
+        var logical = _logical.TryGetValue(b, out var lg) ? ScaleSize(lg.Min) : Size.Empty;
+        min = new Size(Math.Max(min.Width, logical.Width), Math.Max(min.Height, logical.Height));
+        if (b.MinimumSize != min) b.MinimumSize = min;
     }
 
     /// <summary>The control that decided the card width in the last measurement (diagnostics and tests).</summary>
@@ -469,9 +532,9 @@ internal sealed class PortalForm : Form
 
     private Control BuildHeader()
     {
-        var t = _header = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, AutoSize = false, Size = new Size(CardWidth, 54), Margin = new Padding(0, 0, 0, 12), BackColor = _p.Back };
+        var t = _header = new TableLayoutPanel { ColumnCount = 3, RowCount = 2, AutoSize = false, Size = new Size(CardWidth, 58), Margin = new Padding(0, 0, 0, 12), BackColor = _p.Back };
         t.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 22));
+        t.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         t.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         t.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -486,10 +549,10 @@ internal sealed class PortalForm : Form
         // Status line: running state and the hotkey on the left, a subtle saved / unsaved hint on the right.
         _status.AutoSize = true;
         _status.UseMnemonic = false;
-        _status.Margin = new Padding(1, 2, 0, 0);
+        _status.Margin = new Padding(1, 0, 0, 0);
         _status.Font = new Font("Segoe UI Semibold", 9.5f);
         _dirty.AutoSize = true; _dirty.UseMnemonic = false;
-        _dirty.Anchor = AnchorStyles.Right; _dirty.Margin = new Padding(0, 2, 0, 0); _dirty.Font = new Font("Segoe UI", 9f);
+        _dirty.Anchor = AnchorStyles.Right; _dirty.Margin = new Padding(0, 0, 0, 0); _dirty.Font = new Font("Segoe UI", 9f);
         // v5.4.2: status and saved hint share their own row (the title above spans both columns of the header, which let
         // TableLayoutPanel give the hint column extra width and squeeze the status line at some scales).
         var statusRow = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = Padding.Empty, BackColor = _p.Back };
@@ -643,6 +706,12 @@ internal sealed class PortalForm : Form
         return card;
     }
 
+    /// <summary>Marks an effect whose volume follows the scene (the automatic mix): "55% · tự phối".</summary>
+    internal const string AutoSuffix = " · tự phối";
+
+    /// <summary>Free space kept to the right of the value labels ("55% · tự phối"), so they never touch the card edge.</summary>
+    private const int ValueRightGap = 10;
+
     private Control BuildSoundCard()
     {
         var card = NewCard(SoundTitle, out var g, showTitle: false);
@@ -650,16 +719,20 @@ internal sealed class PortalForm : Form
         Full(g, Hint("Âm lượng tổng mặc định là 0 (im lặng) và chỉ bạn chỉnh. Khi bật Tự phối theo cảnh, từng hiệu ứng tự đặt " +
                      "mức chuẩn theo khu vực, thời tiết, mùa và giờ trong ngày; kéo một thanh thì hiệu ứng đó giữ mức bạn chọn."));
         Row(g, "Âm lượng tổng", Flow(_master, _masterVal));
-        _masterVal.ForeColor = _p.Text; _masterVal.Margin = new Padding(6, 3, 0, 0);
+        _masterVal.ForeColor = _p.Text; _masterVal.Margin = new Padding(6, 3, ValueRightGap, 3);
+        _master.Anchor = _masterVal.Anchor = AnchorStyles.None;
         StyleButton(_remix, primary: false);
-        _remix.Margin = new Padding(12, 0, 0, 0);
-        _remix.Padding = new Padding(8, 1, 8, 1);
-        _autoMix.Margin = new Padding(0, 3, 0, 0);
+        // Same padding as every other button (StyleButton: 10 × 4). It used to be 8 × 1, the only button in the panel whose text
+        // had no air above and below, and its row did not line up with the check box beside it.
+        _remix.Margin = new Padding(12, 3, 0, 3);
+        _autoMix.Margin = new Padding(0, 3, 0, 3);
+        _autoMix.Anchor = _remix.Anchor = AnchorStyles.None;      // centred on the line of the row
         Row(g, "Phối âm", Flow(_autoMix, _remix));
         foreach (var (id, name) in SoundEffects.All)
         {
             var slider = new DarkSlider { Width = 230 };
-            var val = new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Margin = new Padding(6, 3, 0, 0) };
+            var val = new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Margin = new Padding(6, 3, ValueRightGap, 3) };
+            slider.Anchor = val.Anchor = AnchorStyles.None;            // slider and value share the row's centre line
             _fx[id] = (slider, val);
             Row(g, name, Flow(slider, val));
         }
@@ -717,8 +790,8 @@ internal sealed class PortalForm : Form
     // v5.4: the footer is Đóng (left), Kết thúc (middle) and the primary Lưu cấu hình (right). F8 still toggles the effects.
     private const int FooterHeight = 36;
     private const int FooterGap = 8;
-    private readonly Button _close = new() { Text = "Đóng (Ẩn xuống khay)" };
-    private readonly Button _exit = new() { Text = "Kết thúc (Thoát)" };
+    private readonly Button _close = new DarkButton { Text = "Đóng (Ẩn xuống khay)" };
+    private readonly Button _exit = new DarkButton { Text = "Kết thúc (Thoát)" };
     private TableLayoutPanel? _footer;
 
     private Control BuildFooter()
@@ -791,6 +864,7 @@ internal sealed class PortalForm : Form
 
     private void StyleButton(Button b, bool primary, bool danger = false)
     {
+        if (b is DarkButton db) db.Configure(_p, primary, danger);
         b.FlatStyle = FlatStyle.Flat;
         b.FlatAppearance.BorderColor = danger ? _p.Danger : primary ? _p.Accent : _p.Border;
         b.FlatAppearance.BorderSize = 1;
@@ -1036,7 +1110,7 @@ internal sealed class PortalForm : Form
         finally { _syncing = false; }
     }
 
-    /// <summary>Effect sliders: the volume heard right now; "· tự" marks one that follows the scene (automatic mix).</summary>
+    /// <summary>Effect sliders: the volume heard right now; "· tự phối" marks one that follows the scene (automatic mix).</summary>
     private void SyncSound()
     {
         if (IsDisposed || _syncing) return;
@@ -1053,7 +1127,7 @@ internal sealed class PortalForm : Form
             int v = eff.TryGetValue(id, out var x) ? x : 0;
             bool auto = c.SoundAutoMix && !c.SoundManual.Contains(id);
             pair.Slider.Value = v;
-            string text = v + "%" + (auto ? " · tự" : "");
+            string text = v + "%" + (auto ? AutoSuffix : "");
             if (pair.Value.Text != text) pair.Value.Text = text;
         }
         _autoMix.Checked = c.SoundAutoMix;
@@ -1369,6 +1443,92 @@ internal sealed class PortalForm : Form
     }
 
     /// <summary>Flat themed check box: rounded 16-px box, accent fill + white tick when checked.</summary>
+    /// <summary>
+    /// v5.4.3: every button of the panel is drawn here. The system draws a disabled flat button's text in the darkest grey, which
+    /// on the dark card is almost invisible ("Phối lại theo cảnh" while nothing was set by hand). Each state has its own colours,
+    /// all with a text contrast of at least 4.5 : 1 (WCAG AA) and a border that stays visible.
+    /// </summary>
+    private sealed class DarkButton : Button
+    {
+        public const double MinContrast = 4.6;
+        private Palette _p = Palette.Current();
+        private bool _primary, _danger, _hover, _down;
+
+        public DarkButton()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        public void Configure(Palette p, bool primary, bool danger) { _p = p; _primary = primary; _danger = danger; Invalidate(); }
+
+        /// <summary>Move <paramref name="fg"/> away from <paramref name="bg"/> (lighter on a dark fill, darker on a light one) until the contrast is enough.</summary>
+        internal static Color Readable(Color fg, Color bg, double min)
+        {
+            bool darkBg = bg.GetBrightness() < 0.5f;
+            var target = darkBg ? Color.White : Color.Black;
+            for (int i = 0; i <= 20 && Contrast(fg, bg) < min; i++)
+                fg = Color.FromArgb(fg.R + (target.R - fg.R) / 6, fg.G + (target.G - fg.G) / 6, fg.B + (target.B - fg.B) / 6);
+            return Contrast(fg, bg) >= min ? fg : target;
+        }
+
+        /// <summary>Darken / lighten <paramref name="fill"/> until <paramref name="text"/> reads on it.</summary>
+        private static Color FillFor(Color fill, Color text, double min)
+        {
+            bool darken = text.GetBrightness() > 0.5f;
+            for (int i = 0; i <= 30 && Contrast(text, fill) < min; i++)
+                fill = darken ? Color.FromArgb(fill.R * 92 / 100, fill.G * 92 / 100, fill.B * 92 / 100)
+                              : Color.FromArgb(fill.R + (255 - fill.R) / 12, fill.G + (255 - fill.G) / 12, fill.B + (255 - fill.B) / 12);
+            return fill;
+        }
+
+        public (Color Text, Color Fill, Color Border) Colors()
+        {
+            var p = _p;
+            if (!Enabled)
+            {
+                var fill = p.Card;
+                var text = Readable(p.Sub, fill, MinContrast);
+                var border = Readable(p.Border, fill, 1.8);
+                return (text, fill, border);
+            }
+            if (_primary)
+            {
+                var fill = FillFor(p.Accent, Color.White, MinContrast + 0.6);
+                if (_down) fill = FillFor(ControlPaint.Dark(p.Accent, 0.05f), Color.White, MinContrast + 0.6);
+                else if (_hover) fill = FillFor(p.Accent, Color.White, MinContrast);
+                return (Color.White, fill, ControlPaint.Light(fill, 0.45f));
+            }
+            {
+                var fill = _down ? p.Input : _hover ? p.Hover : p.Card;
+                var basis = _danger ? p.Danger : p.Text;
+                var text = Readable(basis, fill, MinContrast + 0.2);
+                var border = _danger ? Readable(p.Danger, fill, 2.5) : Readable(p.Border, fill, 1.8);
+                return (text, fill, border);
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); _hover = false; _down = false; Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs e) { base.OnMouseDown(e); _down = true; Invalidate(); }
+        protected override void OnMouseUp(MouseEventArgs e) { base.OnMouseUp(e); _down = false; Invalidate(); }
+        protected override void OnEnabledChanged(EventArgs e) { base.OnEnabledChanged(e); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var (text, fill, border) = Colors();
+            var g = e.Graphics;
+            using (var b = new SolidBrush(fill)) g.FillRectangle(b, ClientRectangle);
+            using (var pen = new Pen(border)) g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
+            if (Focused && ShowFocusCues && Enabled)
+                using (var pen = new Pen(Color.FromArgb(150, _p.Accent)) { DashStyle = DashStyle.Dot }) g.DrawRectangle(pen, 2, 2, Width - 5, Height - 5);
+            var r = new Rectangle(1 + Padding.Left, 1 + Padding.Top, Width - 2 - Padding.Horizontal, Height - 2 - Padding.Vertical);
+            TextRenderer.DrawText(g, Text, Font, r, text,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        }
+    }
+
     private sealed class DarkCheck : CheckBox, IScaled
     {
         private bool _hover;

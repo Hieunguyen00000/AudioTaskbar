@@ -246,7 +246,7 @@ public class PortalFormV54Tests
             foreach (var (id, slider) in f.EffectSliders)
             {
                 Assert.Equal(preset[id], slider.Value);
-                Assert.EndsWith("· tự", f.EffectValueLabel(id).Text);
+                Assert.EndsWith("· tự phối", f.EffectValueLabel(id).Text);
             }
             Assert.False(f.RemixButton.Enabled);
             f.MasterSlider.Value = 40;

@@ -4,7 +4,7 @@ namespace AudioTaskbar;
 
 /// <summary>
 /// AudioTaskbar.exe --render-portal out.png [--expand none|settings|sound|both] [--season autumn|cycle|real] [--weather rain|random]
-/// [--region sydney] [--dirty 1] [--volumes 1] [--scale 1.5] [--screen-height 1032]. Draws the control panel off-screen with a fake host:
+/// [--region sydney] [--dirty 1] [--volumes 1] [--manual 1] [--only-sound 1] [--scale 1.5] [--screen-height 1032]. Draws the control panel off-screen with a fake host:
 /// no tray, no taskbar, no real config. --scale lays the panel out for that display scale (1.25 = 125 %), exactly as on a monitor
 /// with that DPI; --screen-height also fits the window into a work area that tall and draws the whole window (scroll bar included).
 /// </summary>
@@ -52,6 +52,7 @@ internal static class PortalPreview
         var outPath = Get("--render-portal", "portal.png");
         var cfg = new AppConfig { Season = Get("--season", "summer"), WeatherPreview = Get("--weather", "live"), RegionMode = Get("--region", "hcmc") };
         if (Get("--volumes", "0") == "1") { cfg.SoundMasterVolume = 60; cfg.SoundVolumes["rain"] = 40; cfg.SoundVolumes["birds"] = 70; cfg.SoundVolumes["waves"] = 30; }
+        if (Get("--manual", "0") == "1") SoundMix.SetManual(cfg, "rain", 40);      // one effect set by hand: the "Phối lại theo cảnh" button is enabled
         cfg.Normalize();
         var host = new PreviewHost(cfg);
         using var f = new PortalForm(host)
@@ -83,7 +84,7 @@ internal static class PortalPreview
             return;
         }
         // Draw the content root (not the window) so a tall panel is captured at full height, whatever the screen size.
-        var root = f.Content;
+        var root = Get("--only-sound", "0") == "1" ? f.SoundSection : f.Content;
         root.PerformLayout();
         using var bmp = new Bitmap(root.Width + 28, root.Height + 24);
         using (var g = Graphics.FromImage(bmp)) g.Clear(f.BackColor);

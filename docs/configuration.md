@@ -215,7 +215,7 @@ Vị trí lấy theo khu vực đang chọn (hoặc tọa độ thời tiết kh
 | `animals` | 30 | tới +15 ban đêm ở vùng quê; −5 khi mưa |
 | `waves` | 35 | tới +30 ở vùng biển (Vũng Tàu, Sydney, Đà Nẵng); thêm tới +10 khi giông |
 
-Kết quả kẹp trong 0–100 rồi vẫn nhân với âm lượng tổng và mức cảnh như trước. Kéo một thanh hiệu ứng = hiệu ứng đó thành "tay" (ghi vào `soundManual`), các hiệu ứng khác vẫn tự phối. Nhãn giá trị ghi `· tự` cho hiệu ứng đang tự phối.
+Kết quả kẹp trong 0–100 rồi vẫn nhân với âm lượng tổng và mức cảnh như trước. Kéo một thanh hiệu ứng = hiệu ứng đó thành "tay" (ghi vào `soundManual`), các hiệu ứng khác vẫn tự phối. Nhãn giá trị ghi `· tự phối` (ví dụ `55% · tự phối`) cho hiệu ứng đang tự phối.
 
 Nâng cấp lên `configVersion` 56: `soundAutoMix = true`; nếu âm lượng tổng > 0 (bạn đã nghe với mix riêng) thì mọi hiệu ứng được giữ nguyên là "tay"; nếu tổng = 0 thì chỉ hiệu ứng nào > 0 được giữ, còn lại theo cảnh. `soundMasterVolume` không đổi. Chạy lại migration không thay đổi gì thêm.
 
