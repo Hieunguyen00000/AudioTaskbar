@@ -31,12 +31,19 @@ Windows 11 64-bit. Không cần quyền Administrator, không cần cài .NET.
 
 1. Tải từ [Release mới nhất](https://github.com/Hieunguyen00000/AudioTaskbar/releases/latest):
    - **`AudioTaskbar.exe`** — bản portable, double-click là chạy; hoặc
-   - **`AudioTaskbar-Setup-5.4.2.exe`** — bộ cài theo user (shortcut, tùy chọn khởi động cùng Windows).
+   - **`AudioTaskbar-Setup-5.4.3.exe`** — bộ cài theo user (shortcut, tùy chọn khởi động cùng Windows).
 2. Tìm icon **Audio Taskbar** ở khay hệ thống (gần đồng hồ, đôi khi nằm trong mũi tên overflow).
 3. Nhấn **F8** để bật/tắt hiệu ứng. Nhấp đúp icon khay để mở bảng điều khiển.
 
 > **Smart App Control / SmartScreen.** Bản phát hành hiện **chưa ký số**, nên Windows có thể cảnh báo hoặc chặn file tải từ internet (đặc biệt khi Smart App Control đang bật). SmartScreen: *More info* → *Run anyway*. Chi tiết và lộ trình ký số miễn phí: [Code signing policy](docs/CODE_SIGNING.md). Khi `TaskbarTap.dll` bị chặn, app tự chuyển sang chế độ khoét icon an toàn — không lách SAC.
 
+
+## Có gì mới trong v5.4.3
+
+- **Sân ga luôn ở lại trên thanh.** Khi tàu rời khỏi taskbar, sân ga vẫn được vẽ ở chỗ cũ — không còn biến mất cùng tàu.
+- **Chữ trên bảng điều khiển không bị cắt** ở mọi mức scale/DPI, kể cả khi kéo cửa sổ sang màn hình khác tỷ lệ: mỗi nhãn và nút có đủ chỗ cho nội dung, kể cả tiếng Việt.
+- **Nút *Phối lại theo cảnh* dễ đọc.** Chữ sáng, độ tương phản cao trên nền tối ở mọi trạng thái (kể cả khi nút đang tắt). Nhãn mức âm lượng ghi *55% · tự phối* (thay cho *tự*).
+- **Thanh cuộn tối, cùng tông với nền bảng.** Thanh cuộn mặc định (sáng) được thay bằng thanh mảnh tự vẽ: rãnh cùng màu nền, con trượt xám bo tròn. Cuộn chuột, kéo, bấm rãnh để lật trang và phím PageUp/PageDown vẫn dùng như cũ. Danh sách thả xuống và thanh tiêu đề cũng dùng kiểu tối khi Windows đang ở chế độ tối.
 
 ## Có gì mới trong v5.4.2
 
