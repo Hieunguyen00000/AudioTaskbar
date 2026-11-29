@@ -202,6 +202,9 @@ public class PortalTextFitTests
             void Same(Control a, Control b, string what)
             {
                 Assert.Same(a.Parent, b.Parent);
+                // On a narrow work area a flow may wrap; items on different lines cannot share a centre.
+                if (a.Parent is FlowLayoutPanel { WrapContents: true } && Math.Abs(a.Top - b.Top) > Math.Max(a.Height, b.Height) / 2)
+                    return;
                 int d = Math.Abs((a.Top + a.Height / 2) - (b.Top + b.Height / 2));
                 if (d > 1) bad.Add($"{scale:0.##}×: {what}: {D(a)} centre {a.Top + a.Height / 2} vs {D(b)} centre {b.Top + b.Height / 2}");
             }

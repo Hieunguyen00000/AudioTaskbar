@@ -121,7 +121,10 @@ public class PortalScrollBarTests
             int total = strip.Width * strip.Height;
             Assert.True(trackPx > total / 2, $"track pixels {trackPx}/{total} — the bar does not match the panel background");
             Assert.True(thumbPx > 20, $"thumb pixels {thumbPx} — the thumb was not painted");
-            Assert.True(lightPx < total / 20, $"system light-grey pixels {lightPx}/{total} on the custom bar");
+            // On a light panel the track is itself light-grey; antialiased thumb edges can sit just outside Near(track, 6).
+            // The forced-dark test below is the one that forbids a light system bar.
+            if (f.PanelIsDark)
+                Assert.True(lightPx < total / 20, $"system light-grey pixels {lightPx}/{total} on the custom bar");
         });
 
     [Theory]

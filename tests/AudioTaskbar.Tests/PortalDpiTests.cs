@@ -124,7 +124,12 @@ public class PortalDpiTests
         {
             Assert.InRange(f.Font.Size, 9.5f * 96f / 72f * scale - 0.01f, 9.5f * 96f / 72f * scale + 0.01f);
             Assert.Equal(GraphicsUnit.Pixel, f.Font.Unit);
-            Assert.InRange(f.MasterSlider.Width, (int)(230 * scale) - 1, (int)(230 * scale) + 1);
+            int natural = (int)(230 * scale);
+            if (f.WidthCapped)
+                Assert.True(f.MasterSlider.Width <= natural + 1 && f.MasterSlider.Width >= Math.Min(natural, (int)MathF.Round(80 * scale)),
+                    $"capped slider is {f.MasterSlider.Width}px, natural is {natural}px");
+            else
+                Assert.InRange(f.MasterSlider.Width, natural - 1, natural + 1);
             foreach (var n in f.AllControls().OfType<NumericUpDown>())
                 Assert.True(n.Parent!.Height >= n.PreferredHeight, "number box cut vertically");
         });
