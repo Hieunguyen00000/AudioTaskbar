@@ -299,7 +299,7 @@ internal static class S
         [nameof(Unsaved)] = new[] { "● Chưa lưu", "● Unsaved", "● 未保存", "● 未保存" },
         [nameof(Saved)] = new[] { "✓ Đã lưu", "✓ Saved", "✓ 保存済み", "✓ 已保存" },
         [nameof(HotkeyActive)] = new[] { "✓ đang dùng", "✓ active", "✓ 使用中", "✓ 已启用" },
-        [nameof(HotkeyTaken)] = new[] { "⚠ bị app khác chiếm", "⚠ taken by another app", "⚠ 他のアプリが使用中", "⚠ 已被其他应用占用" },
+        [nameof(HotkeyTaken)] = new[] { "⚠ bị app khác chiếm", "⚠ in use elsewhere", "⚠ 他のアプリが使用中", "⚠ 已被其他应用占用" },
 
         [nameof(InfoTitle)] = new[] { "Thông tin cảnh vật & vị trí", "Scene & location", "風景と現在地", "场景与位置" },
         [nameof(WeatherTitle)] = new[] { "Thời tiết", "Weather", "天気", "天气" },
@@ -336,13 +336,13 @@ internal static class S
         [nameof(CheckOn)] = new[] { "Bật", "On", "オン", "开启" },
         [nameof(CheckWeatherEffects)] = new[] { "Mưa, tuyết, sấm chớp", "Rain, snow, lightning", "雨、雪、雷", "雨、雪、雷电" },
         [nameof(CheckVehicles)] = new[] { "Xe, thuyền theo khu vực", "Local cars and boats", "地域の車と船", "当地车辆与船只" },
-        [nameof(CheckAmbient)] = new[] { "Chim, đèn phố, đom đóm", "Birds, street lights, fireflies", "鳥、街灯、ホタル", "飞鸟、路灯、萤火虫" },
+        [nameof(CheckAmbient)] = new[] { "Chim, đèn phố, đom đóm", "Birds, lamps, fireflies", "鳥、街灯、ホタル", "飞鸟、路灯、萤火虫" },
         [nameof(CheckPadding)] = new[] { "Hiện quanh icon ứng dụng", "Show around app icons", "アプリ アイコンの周りに表示", "在应用图标周围显示" },
-        [nameof(CheckAutoMix)] = new[] { "Tự phối theo cảnh", "Auto-mix for the scene", "シーンに合わせて自動ミックス", "随场景自动混音" },
+        [nameof(CheckAutoMix)] = new[] { "Tự phối theo cảnh", "Auto-mix by scene", "シーンに合わせて自動ミックス", "随场景自动混音" },
         [nameof(CheckAutostart)] = new[] { "Khởi động cùng Windows", "Start with Windows", "Windows の起動時に開始", "随 Windows 启动" },
         [nameof(CheckAutoUpdate)] = new[] { "Tự động kiểm tra và cập nhật khi mở app", "Check for and install updates when the app opens", "起動時にアップデートを確認してインストール", "打开应用时自动检查并安装更新" },
         [nameof(CheckStartMinimized)] = new[] { "Mở ẩn xuống khay (không hiện cửa sổ này)", "Start in the tray (don't show this window)", "トレイで起動（このウィンドウを表示しない）", "启动时隐藏到托盘（不显示此窗口）" },
-        [nameof(ButtonRemix)] = new[] { "Phối lại theo cảnh", "Reset to the scene mix", "シーンに合わせ直す", "按场景重新混音" },
+        [nameof(ButtonRemix)] = new[] { "Phối lại theo cảnh", "Back to scene mix", "シーンに合わせ直す", "按场景重新混音" },
         [nameof(ButtonUpdate)] = new[] { "Kiểm tra & cập nhật", "Check & update", "確認して更新", "检查并更新" },
         [nameof(ButtonSave)] = new[] { "Lưu cấu hình", "Save settings", "設定を保存", "保存设置" },
         [nameof(ButtonClose)] = new[] { "Đóng (Ẩn xuống khay)", "Close (hide to tray)", "閉じる（トレイに格納）", "关闭（隐藏到托盘）" },
@@ -351,7 +351,7 @@ internal static class S
         [nameof(SoundHint)] = new[]
         {
             "Âm lượng tổng mặc định là 0 (im lặng) và chỉ bạn chỉnh. Khi bật Tự phối theo cảnh, từng hiệu ứng tự đặt mức chuẩn theo khu vực, thời tiết, mùa và giờ trong ngày; kéo một thanh thì hiệu ứng đó giữ mức bạn chọn.",
-            "The master volume starts at 0 (silent) and only you change it. With Auto-mix for the scene on, each effect sets a standard level for the region, weather, season and time of day; drag a slider and that effect keeps the level you chose.",
+            "The master volume starts at 0 (silent) and only you change it. With Auto-mix by scene on, each effect sets a standard level for the region, weather, season and time of day; drag a slider and that effect keeps the level you chose.",
             "マスター音量は初期値 0（無音）で、変更できるのはあなただけです。「シーンに合わせて自動ミックス」をオンにすると、各エフェクトが地域・天気・季節・時間帯に合った標準の音量になります。スライダーを動かしたエフェクトは、選んだ音量のままになります。",
             "总音量默认为 0（静音），只有你可以调整。开启“随场景自动混音”后，每个效果会根据地区、天气、季节和时段自动设为标准音量；拖动某个滑块后，该效果将保持你选择的音量。"
         },
