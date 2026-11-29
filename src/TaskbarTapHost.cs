@@ -38,6 +38,21 @@ internal sealed class TaskbarTapHost : IDisposable
     private string _dllPath = "";
     private Thread? _diagThread;
     private ManualResetEventSlim? _diagKeepAlive;
+    // Set while no Attach is running. Exit waits on it: a background attach patches the bar when it lands.
+    private readonly ManualResetEventSlim _attachIdle = new(true);
+    private readonly ITapChannel _channel;
+    private readonly TapRestoreGate _gate;
+
+    public TaskbarTapHost() : this(NamedEventTapChannel.Instance, TapRestoreGate.Shared) { }
+
+    internal TaskbarTapHost(ITapChannel channel, TapRestoreGate gate)
+    {
+        _channel = channel;
+        _gate = gate;
+    }
+
+    /// <summary>True when an Apply / injection went out since the last acknowledged restore.</summary>
+    public bool MayBePatched => _gate.MayBePatched;
 
     public bool IsAttached => _attached;
     /// <summary>True when the current attach reused a TAP already living in Explorer (no new injection).</summary>
@@ -237,6 +252,13 @@ internal sealed class TaskbarTapHost : IDisposable
 
     public bool Attach(Action<string> log)
     {
+        _attachIdle.Reset();
+        try { return AttachCore(log); }
+        finally { _attachIdle.Set(); }
+    }
+
+    private bool AttachCore(Action<string> log)
+    {
         // Never stop/unload a living TAP: just drop our handles from any previous attach.
         ReleaseHandles();
         Reused = false;
@@ -318,6 +340,8 @@ internal sealed class TaskbarTapHost : IDisposable
             _diagKeepAlive = new ManualResetEventSlim(false);
             int hr = unchecked((int)0x80004005);
             string used = "";
+            // A fresh TAP patches as soon as it loads: from here on the bar may need a restore.
+            _gate.NoteApplyRequested();
             var started = new ManualResetEventSlim(false);
             _diagThread = new Thread(() =>
             {
@@ -424,6 +448,7 @@ internal sealed class TaskbarTapHost : IDisposable
             _applied.Reset();
             _restore.Reset();
             var sw = Stopwatch.StartNew();
+            _gate.NoteApplyRequested();
             _apply.Set();
             bool acked = _applied.WaitOne(TimeSpan.FromSeconds(2.5));
             Thread.Sleep(150);
@@ -447,28 +472,66 @@ internal sealed class TaskbarTapHost : IDisposable
         }
     }
 
-    public void RequestRestore(Action<string> log)
+    /// <summary>
+    /// Put the stock taskbar fill back. Goes through the shared <see cref="TapRestoreGate"/>, so it reaches a
+    /// live TAP even when this host's own handles were already released (failed or timed-out attach), is a
+    /// no-op when nothing was applied, and is serialized with <see cref="RequestApply"/>.
+    /// </summary>
+    public TapRestoreOutcome RequestRestore(Action<string> log, TimeSpan? ackTimeout = null)
     {
         try
         {
-            _restored ??= CreateOrOpen(RestoredName, out _);
-            _restored.Reset();
-            _restore?.Set();
-            bool ok = _restored.WaitOne(TimeSpan.FromSeconds(1.5));
-            log(ok ? "TAP: taskbar background restored (TAP stays loaded for the next run)." : "TAP: restore signaled.");
+            var outcome = _gate.Restore(_channel, ackTimeout ?? TaskbarRestorePolicy.AckTimeout);
+            log(outcome switch
+            {
+                TapRestoreOutcome.Restored => "TAP: taskbar background restored (TAP stays loaded for the next run).",
+                TapRestoreOutcome.NotNeeded => "TAP: restore not needed (no patch applied since the last restore).",
+                TapRestoreOutcome.NoService => "TAP: restore skipped — no TAP service in the current Explorer (stock taskbar).",
+                _ => "TAP: restore signaled (no acknowledgement in time — will retry on exit).",
+            });
+            return outcome;
         }
-        catch (Exception ex) { log("TAP restore: " + ex.Message); }
+        catch (Exception ex) { log("TAP restore: " + ex.Message); return TapRestoreOutcome.NoAck; }
     }
 
     public void RequestApply(Action<string> log)
     {
         try
         {
-            _apply?.Set();
+            _gate.Apply(_channel);
             Thread.Sleep(250);
             log("TAP: reapply signaled.");
         }
         catch (Exception ex) { log("TAP reapply: " + ex.Message); }
+    }
+
+    /// <summary>
+    /// Final restore on exit / update-restart: let a background attach land first (it would patch the bar
+    /// after we left), then restore and drop the handles. Safe to call more than once.
+    /// </summary>
+    public TapRestoreOutcome Shutdown(Action<string> log, TimeSpan? attachSettle = null)
+    {
+        if (!_attachIdle.Wait(attachSettle ?? TaskbarRestorePolicy.AttachSettleTimeout))
+            log("TAP: attach still running at exit — restoring anyway.");
+        try { return RequestRestore(log); }
+        finally { ReleaseHandles(); }
+    }
+
+    /// <summary>
+    /// Restore without a host instance: startup baseline (a TAP left patched by a crashed or killed run),
+    /// unhandled-exception and process-exit handlers. <paramref name="unknownState"/> forces the signal even
+    /// though this process never applied anything.
+    /// </summary>
+    public static TapRestoreOutcome RestoreLiveTap(Action<string> log, bool unknownState, TimeSpan? ackTimeout = null)
+    {
+        try
+        {
+            if (unknownState) TapRestoreGate.Shared.NoteUnknownState();
+            var outcome = TapRestoreGate.Shared.Restore(NamedEventTapChannel.Instance, ackTimeout ?? TaskbarRestorePolicy.EmergencyAckTimeout);
+            if (outcome != TapRestoreOutcome.NotNeeded) log("TAP: live restore → " + outcome + ".");
+            return outcome;
+        }
+        catch (Exception ex) { log("TAP live restore: " + ex.Message); return TapRestoreOutcome.NoAck; }
     }
 
     public void Detach(Action<string> log) => DetachInternal(restoreFirst: true, log);

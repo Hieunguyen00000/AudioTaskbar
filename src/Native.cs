@@ -185,6 +185,12 @@ internal static class Native
     [DllImport("dwmapi.dll")]
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
+    [DllImport("user32.dll")]
+    public static extern int GetWindowCompositionAttribute(IntPtr hwnd, ref WINCOMPATTRDATA data);
+
+    [DllImport("dwmapi.dll")]
+    public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
+
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     public static extern IntPtr GetWindowLongPtr(IntPtr hWnd, int nIndex);
 
@@ -211,6 +217,37 @@ internal static class Native
                 Data = p,
                 SizeOfData = size
             };
+            return SetWindowCompositionAttribute(hwnd, ref data) != 0;
+        }
+        finally { Marshal.FreeHGlobal(p); }
+    }
+
+    /// <summary>Read the current accent policy (undocumented WCA_ACCENT_POLICY) so it can be put back exactly.</summary>
+    public static bool TryReadAccent(IntPtr hwnd, out ACCENT_POLICY policy)
+    {
+        policy = default;
+        int size = Marshal.SizeOf<ACCENT_POLICY>();
+        IntPtr p = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(policy, p, false);
+            var data = new WINCOMPATTRDATA { Attribute = WCA_ACCENT_POLICY, Data = p, SizeOfData = size };
+            if (GetWindowCompositionAttribute(hwnd, ref data) == 0) return false;
+            policy = Marshal.PtrToStructure<ACCENT_POLICY>(p);
+            return true;
+        }
+        catch { return false; }
+        finally { Marshal.FreeHGlobal(p); }
+    }
+
+    public static bool WriteAccent(IntPtr hwnd, ACCENT_POLICY policy)
+    {
+        int size = Marshal.SizeOf<ACCENT_POLICY>();
+        IntPtr p = Marshal.AllocHGlobal(size);
+        try
+        {
+            Marshal.StructureToPtr(policy, p, false);
+            var data = new WINCOMPATTRDATA { Attribute = WCA_ACCENT_POLICY, Data = p, SizeOfData = size };
             return SetWindowCompositionAttribute(hwnd, ref data) != 0;
         }
         finally { Marshal.FreeHGlobal(p); }

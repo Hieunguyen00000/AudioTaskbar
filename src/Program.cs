@@ -63,7 +63,13 @@ internal static class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             if (e.ExceptionObject is Exception ex) LogCrash(ex);
+            // The process is going down: hand the stock taskbar back before Explorer is left with our patch.
+            // (UI-thread exceptions go to ThreadException and the app keeps running, so they do not restore.)
+            if (e.IsTerminating) EmergencyRestore("crash");
         };
+        // Last chance on any orderly process exit (Environment.Exit, end of Main). A no-op when ExitApp
+        // already restored: the gate knows nothing is patched.
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => EmergencyRestore("process exit");
 
         try
         {
@@ -78,6 +84,7 @@ internal static class Program
         catch (Exception ex)
         {
             LogCrash(ex);
+            EmergencyRestore("crash");
             try
             {
                 MessageBox.Show(
@@ -95,6 +102,27 @@ internal static class Program
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+
+    private static void EmergencyRestore(string reason)
+    {
+        try
+        {
+            if (!TapRestoreGate.Shared.MayBePatched) return;
+            TaskbarTapHost.RestoreLiveTap(m => LogLine("Taskbar restore (" + reason + "): " + m), unknownState: false);
+        }
+        catch { }
+    }
+
+    private static void LogLine(string message)
+    {
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AudioTaskbar");
+            Directory.CreateDirectory(dir);
+            File.AppendAllText(Path.Combine(dir, "app.log"), DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + message + Environment.NewLine);
+        }
+        catch { }
+    }
 
     private static void LogCrash(Exception ex)
     {

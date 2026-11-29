@@ -167,8 +167,14 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
                         TryEnableFusion(initial: false);
                 });
             },
-            () => BeginInvoke(ToggleEffect));
+            () => BeginInvoke(ToggleEffect),
+            OnSessionEnding);
         RegisterConfiguredHotkey();
+
+        // Baseline before our first change: a TAP left patched by a run that crashed or was killed would
+        // otherwise keep the bar transparent (and be mistaken for Windows' own look).
+        if (TaskbarRestorePolicy.RestoreAtStartup(TaskbarTapHost.TapServiceAlive()))
+            TaskbarTapHost.RestoreLiveTap(m => Log("Startup baseline: " + m), unknownState: true, TaskbarRestorePolicy.AckTimeout);
 
         SyncOverlays();
         if (WantsSealedTaskbar())
@@ -426,6 +432,8 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         var args = AutoUpdater.BuildInstallerArguments(exeDir, AutoUpdater.InstalledLocation());
         _updateStage = S.StageInstalling(info.Version);
         RaiseStateChanged();
+        // The installer may force-kill us if the clean exit is slow: hand the stock taskbar back first.
+        RestoreTaskbarNow("update (installer)", TaskbarRestorePolicy.AckTimeout);
         Log("Update: launching installer " + args);
         // The installer stops this process cleanly via Local\AudioTaskbar.Cmd.Exit (TAP restore, no Explorer
         // restart), replaces AudioTaskbar.exe and relaunches it with --minimized --updated.
@@ -663,15 +671,18 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             // has recycled Explorer on 26300. TAP stays patched and attached; we
             // only hide the visualizer. Icons remain; wallpaper may peek through
             // the transparent bar while the effect is off. Exit still restores.
-            if (_tap.IsAttached || _fused)
+            if (TaskbarRestorePolicy.RestoreOnEffectOff(_tap.IsAttached, _fused, _tap.MayBePatched))
             {
                 // v5.3: TAP protocol v3 runs Restore/Apply on Explorer's XAML thread, so the stock
                 // taskbar background can come back while the effect is off (verified across restarts).
+                // Restore whenever a patch may be on the bar, not only while attached: a late Apply ack or
+                // a failed reuse used to leave the fill transparent with the effect off.
                 Log("Effect OFF: hiding visualizer, restoring stock taskbar background (TAP stays loaded).");
                 _fused = false;
                 _transparency.Effective = false;
-                if (_tap.IsAttached) Task.Run(() => _tap.RequestRestore(Log));
+                Task.Run(() => _tap.RequestRestore(Log));
             }
+            _transparency.Restore();
             ApplyTrayIcon(on: false);
             UpdateTip();
             NotifyBalloon(S.BalloonEffectOff(_hotkeyDisplay));
@@ -1135,6 +1146,13 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             try { _tap.Detach(_ => { }); } catch { }
         }
 
+        if (TaskbarRestorePolicy.RestoreAfterAttach(ok, _paused, _tap.MayBePatched))
+        {
+            // The effect went off while the attach was in flight, or the attach failed after the TAP was
+            // told to patch: the bar must not stay transparent behind a hidden / icon-safe visualizer.
+            Log("Fusion: " + (ok ? "attach landed while the effect is off" : "attach failed after Apply") + " — restoring stock taskbar background.");
+            Task.Run(() => _tap.RequestRestore(Log));
+        }
         if (ok && !_paused)
         {
             _fused = true;
@@ -1486,6 +1504,29 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         RaiseStateChanged();
     }
 
+    /// <summary>
+    /// Hand the taskbar back to Windows right now (hide our windows, clear the TAP patch, put the composition
+    /// attributes back) without tearing the app down. Used by session end and the installer update path,
+    /// where the process may be terminated before <see cref="ExitApp"/> runs. Idempotent.
+    /// </summary>
+    private void RestoreTaskbarNow(string reason, TimeSpan ackTimeout)
+    {
+        Log("Restoring taskbar (" + reason + ").");
+        foreach (var o in _overlays) { try { o.ClearAndHide(); } catch { } }
+        HideBackdrops();
+        _fused = false;
+        try { _tap.RequestRestore(Log, ackTimeout); } catch (Exception ex) { Log("TAP restore: " + ex.Message); }
+        try { _transparency.Restore(); } catch { }
+    }
+
+    /// <summary>WM_ENDSESSION (logoff, shutdown, Restart Manager): restore synchronously, then exit cleanly.</summary>
+    private void OnSessionEnding()
+    {
+        if (_exiting) return;
+        RestoreTaskbarNow("session ending", TaskbarRestorePolicy.EmergencyAckTimeout);
+        try { BeginInvoke(ExitApp); } catch { }
+    }
+
     private void ExitApp()
     {
         if (_exiting) return;
@@ -1508,7 +1549,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         _backdrops.Clear();
         DisposeParkedBarWindows();
         try { _layout.Dispose(); } catch { }
-        try { _tap.Detach(Log); } catch { }
+        try { _tap.Shutdown(Log); } catch (Exception ex) { Log("TAP shutdown: " + ex.Message); }
         _transparency.Restore();
         Log("Taskbar appearance restored.");
         _weather.Dispose();
@@ -1576,12 +1617,14 @@ internal sealed class ShellNotifyWindow : NativeWindow
     public const int ToggleHotkeyId = 1;
     private readonly Action _onTaskbarCreated;
     private readonly Action _onToggleHotkey;
+    private readonly Action? _onSessionEnding;
     private readonly int _msg;
 
-    public ShellNotifyWindow(Action onTaskbarCreated, Action onToggleHotkey)
+    public ShellNotifyWindow(Action onTaskbarCreated, Action onToggleHotkey, Action? onSessionEnding = null)
     {
         _onTaskbarCreated = onTaskbarCreated;
         _onToggleHotkey = onToggleHotkey;
+        _onSessionEnding = onSessionEnding;
         _msg = Native.RegisterWindowMessage("TaskbarCreated");
         var cp = new CreateParams
         {
@@ -1614,6 +1657,17 @@ internal sealed class ShellNotifyWindow : NativeWindow
         if (m.Msg == _msg) _onTaskbarCreated();
         else if (m.Msg == Native.WM_HOTKEY && m.WParam.ToInt32() == ToggleHotkeyId)
             _onToggleHotkey();
+        else if (m.Msg == TaskbarRestorePolicy.WM_QUERYENDSESSION)
+        {
+            m.Result = (IntPtr)1; // never block logoff / shutdown
+            return;
+        }
+        else if (TaskbarRestorePolicy.IsSessionEnding(m.Msg, m.WParam))
+        {
+            try { _onSessionEnding?.Invoke(); } catch { }
+            m.Result = IntPtr.Zero;
+            return;
+        }
         base.WndProc(ref m);
     }
 }
