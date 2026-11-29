@@ -136,9 +136,9 @@ internal sealed class SeasonCycler
 }
 
 /// <summary>
-/// Weather that changes by itself. v5.4.2: it is the "Ngẫu nhiên" entry of the weather list (<see cref="AppConfig.WeatherPreview"/> =
-/// <see cref="Random"/>): a random, season-aware weather after a random wait between the two "Chu kỳ đổi" values.
-/// The v5.4 modes ("interval" / "random" of the removed "Tự đổi thời tiết" setting) are only read to migrate old files.
+/// Weather that changes by itself. It is the "Ngẫu nhiên" entry of the weather list (<see cref="AppConfig.WeatherPreview"/> =
+/// <see cref="Random"/>): a random, season-aware weather every <see cref="AppConfig.WeatherCycleRandomMinutes"/> minutes.
+/// The v5.4 modes ("interval" / "random" of the removed "Tự đổi thời tiết" setting) and the old min/max range are only read to migrate old files.
 /// </summary>
 internal static class WeatherCycle
 {
@@ -221,8 +221,5 @@ internal sealed class WeatherScheduler
     }
 
     private TimeSpan NextSpan(AppConfig cfg)
-    {
-        double lo = cfg.WeatherCycleRandomMinMinutes, hi = Math.Max(lo, cfg.WeatherCycleRandomMaxMinutes);
-        return TimeSpan.FromMinutes(lo + _rng.NextDouble() * (hi - lo));
-    }
+        => TimeSpan.FromMinutes(cfg.WeatherCycleRandomMinutes);
 }

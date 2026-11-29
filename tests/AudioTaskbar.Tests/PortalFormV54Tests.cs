@@ -101,7 +101,7 @@ public class PortalFormV54Tests
         {
             void In(string card, params Control[] cs) { foreach (var c in cs) { Assert.Equal(card, f.CardTitleOf(c)); Assert.False(f.IsInCollapsedSection(c)); } }
             In(PortalForm.InfoTitle, f.RegionBox);
-            In(PortalForm.WeatherTitle, f.WeatherBox, f.WeatherCycleMinBox, f.EffectsBox);
+            In(PortalForm.WeatherTitle, f.WeatherBox, f.WeatherCycleMinutesBox, f.EffectsBox);
             In(PortalForm.SeasonTitle, f.SeasonBox, f.SeasonMinutesBox);
             In(PortalForm.SceneryTitle, f.TimeBox, f.TrainBox, f.PlaneBox, f.TrainMinBox, f.PlaneMinBox, f.VehiclesBox, f.AmbientBox, f.PaddingBox);
             // location + current weather rows live in the info card, as label/value rows
@@ -305,8 +305,8 @@ public class PortalFormV54Tests
             f.WeatherBox.SelectedIndex = Array.FindIndex(PortalForm.Weathers, x => x.Id == "random");
             Assert.Equal("random", h.Config.WeatherPreview);
             Assert.True(f.WeatherIntervalShown);
-            f.WeatherCycleMinBox.Value = 3m; f.WeatherCycleMaxBox.Value = 12m;
-            Assert.Equal(3f, h.Config.WeatherCycleRandomMinMinutes); Assert.Equal(12f, h.Config.WeatherCycleRandomMaxMinutes);
+            f.WeatherCycleMinutesBox.Value = 7m;
+            Assert.Equal(7f, h.Config.WeatherCycleRandomMinutes);
             f.WeatherBox.SelectedIndex = Array.FindIndex(PortalForm.Weathers, x => x.Id == "sunny");
             Assert.False(f.WeatherIntervalShown);
         });

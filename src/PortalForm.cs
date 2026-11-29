@@ -25,10 +25,7 @@ internal sealed class PortalForm : Form
     private Label? _wcLabel;
     private readonly ComboBox _region = Combo();
     private readonly ComboBox _weather = Combo();
-    private readonly NumericUpDown _wcA = Num(0.5m, 1440m, 1, 1m, 66);
-    private readonly NumericUpDown _wcB = Num(0.5m, 1440m, 1, 1m, 66);
-    private readonly Label _wcDash = new() { Text = "–", AutoSize = true };
-    private readonly Label _wcUnit = new() { AutoSize = true };
+    private readonly NumericUpDown _wcMinutes = Num((decimal)AppConfig.MinWeatherCycleMinutes, (decimal)AppConfig.MaxWeatherCycleMinutes, 1, 0.5m, 66);
     private readonly ComboBox _season = Combo();
     private Label? _seasonMinLabel;
     private readonly NumericUpDown _seasonMin = Num((decimal)AppConfig.MinSeasonCycleMinutes, (decimal)AppConfig.MaxSeasonCycleMinutes, 1, 5m, 72);
@@ -188,8 +185,7 @@ internal sealed class PortalForm : Form
     internal ComboBox SeasonBox => _season;
     internal CheckBox PaddingBox => _padding;
     internal ComboBox RegionBox => _region;
-    internal NumericUpDown WeatherCycleMinBox => _wcA;
-    internal NumericUpDown WeatherCycleMaxBox => _wcB;
+    internal NumericUpDown WeatherCycleMinutesBox => _wcMinutes;
     internal ComboBox TimeBox => _time;
     internal CheckBox EffectsBox => _effects;
     internal NumericUpDown SeasonMinutesBox => _seasonMin;
@@ -825,10 +821,8 @@ internal sealed class PortalForm : Form
         g.RowCount = 1;
         foreach (var w in Weathers) _weather.Items.Add(w.Label);
         Row(g, () => S.RowWeather, _weather);
-        // v5.4.2: the change interval only shows with "Ngẫu nhiên" (the separate "Tự đổi thời tiết" setting is gone).
-        _wcDash.ForeColor = _p.Sub; _wcDash.UseMnemonic = false; _wcDash.Margin = new Padding(6, 6, 6, 0);
-        _wcUnit.ForeColor = _p.Sub; _wcUnit.UseMnemonic = false; _wcUnit.Margin = new Padding(8, 6, 0, 0);
-        _wcLabel = Row(g, () => S.RowChangeEvery, Flow(Framed(_wcA, NumWidth), _wcDash, Framed(_wcB, NumWidth), _wcUnit));
+        // The change interval only shows with "Ngẫu nhiên" (the separate "Tự đổi thời tiết" setting is gone).
+        _wcLabel = NumRow(g, () => S.RowChangeEvery, _wcMinutes, () => S.UnitMinutes);
         CheckRow(g, () => S.RowWeatherEffects, _effects);
         return card;
     }
@@ -1112,7 +1106,6 @@ internal sealed class PortalForm : Form
     /// <summary>Texts of the controls created as fields (before the cards that hold them are built).</summary>
     private void BindFieldTexts()
     {
-        Bind(_wcUnit, () => S.UnitMinutes);
         Bind(_train, () => S.CheckOn);
         Bind(_plane, () => S.CheckOn);
         Bind(_traffic, () => S.CheckVehicles);
@@ -1186,8 +1179,7 @@ internal sealed class PortalForm : Form
             _host.Mutate(c => c.ApplyWeatherOverrideSelection(id)); // "Đêm sao" → Cố định ban đêm; "Tuyết rơi" → Mùa đông
             SyncFromHost();
         };
-        _wcA.ValueChanged += (_, _) => Apply(c => c.WeatherCycleRandomMinMinutes = (float)_wcA.Value);
-        _wcB.ValueChanged += (_, _) => { if (!_syncing) _host.Mutate(c => c.WeatherCycleRandomMaxMinutes = (float)_wcB.Value); };
+        _wcMinutes.ValueChanged += (_, _) => Apply(c => c.WeatherCycleRandomMinutes = (float)_wcMinutes.Value);
         _season.SelectedIndexChanged += (_, _) =>
         {
             if (_syncing) return;
@@ -1309,8 +1301,7 @@ internal sealed class PortalForm : Form
             UpdateInfo();
             SetIndex(_region, IndexOf(Regions, c.RegionMode));
             SetIndex(_weather, IndexOf(Weathers, c.WeatherPreview));
-            SetNum(_wcA, c.WeatherCycleRandomMinMinutes);
-            SetNum(_wcB, c.WeatherCycleRandomMaxMinutes);
+            SetNum(_wcMinutes, c.WeatherCycleRandomMinutes);
             bool changed = ShowRow(_wcLabel, c.WeatherPreview == WeatherCycle.Random);
             SetIndex(_season, IndexOf(Seasons, c.Season));
             SetNum(_seasonMin, c.SeasonCycleMinutes);

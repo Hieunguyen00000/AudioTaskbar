@@ -48,9 +48,8 @@
   "season": "summer",
   "seasonCycleMinutes": 30,
   "showIconPadding": true,
-  // v5.4.2: weatherPreview = "random" (Ngẫu nhiên) đổi thời tiết sau một khoảng ngẫu nhiên trong [min, max] phút
-  "weatherCycleRandomMinMinutes": 5,
-  "weatherCycleRandomMaxMinutes": 20,
+  // weatherPreview = "random" (Ngẫu nhiên) đổi thời tiết sau mỗi weatherCycleRandomMinutes phút (0.5–1440; mặc định 12.5)
+  "weatherCycleRandomMinutes": 12.5,
   // âm thanh nền 0–100. Âm lượng tổng MẶC ĐỊNH = 0 (im lặng) và chỉ do bạn chỉnh.
   // v5.4.2: soundAutoMix = tự phối từng hiệu ứng theo cảnh; hiệu ứng trong soundManual dùng giá trị soundVolumes của bạn
   "soundMasterVolume": 0,

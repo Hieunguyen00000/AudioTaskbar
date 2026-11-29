@@ -132,13 +132,24 @@ public sealed class AppConfig
     /// (interval / random → <c>weatherPreview: "random"</c>, "Ngẫu nhiên"); never written.
     /// </summary>
     public string? WeatherCycleMode { get; set; }
-    /// <summary>Legacy v5.4 interval length; only used to migrate the interval mode to an equal random range.</summary>
+    /// <summary>Legacy v5.4 interval length; only used to migrate the interval mode to a single wait. Never written.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public float WeatherCycleMinutes { get; set; }
-    public float WeatherCycleRandomMinMinutes { get; set; } = 5f;
-    public float WeatherCycleRandomMaxMinutes { get; set; } = 20f;
+    /// <summary>
+    /// Minutes between random weather changes when <see cref="WeatherPreview"/> is "random" (0.5–1440).
+    /// Default is 12.5: the midpoint of the old 5–20 range, so a config that never left those defaults
+    /// keeps the same typical wait.
+    /// </summary>
+    public float WeatherCycleRandomMinutes { get; set; }
+    /// <summary>Removed: lower end of a random wait. Only read so old files migrate; never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float WeatherCycleRandomMinMinutes { get; set; }
+    /// <summary>Removed: upper end of a random wait. Only read so old files migrate; never written.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public float WeatherCycleRandomMaxMinutes { get; set; }
     public const float MinWeatherCycleMinutes = 0.5f;
     public const float MaxWeatherCycleMinutes = 1440f;
+    public const float DefaultWeatherCycleMinutes = 12.5f;
     /// <summary>Ambient sound master volume 0..100. 0 on first run and after migrating an older config.</summary>
     public int SoundMasterVolume { get; set; } = 0;
     /// <summary>
@@ -235,15 +246,11 @@ public sealed class AppConfig
         SeasonCycleMinutes = float.IsFinite(SeasonCycleMinutes) && SeasonCycleMinutes > 0f
             ? Math.Clamp(SeasonCycleMinutes, MinSeasonCycleMinutes, MaxSeasonCycleMinutes) : 30f;
         string legacyCycle = WeatherCycle.NormalizeMode(WeatherCycleMode);
-        if (legacyCycle == WeatherCycle.Interval && float.IsFinite(WeatherCycleMinutes) && WeatherCycleMinutes > 0f)
-            WeatherCycleRandomMinMinutes = WeatherCycleRandomMaxMinutes = WeatherCycleMinutes;   // same cadence as before
+        WeatherCycleRandomMinutes = ResolveWeatherCycleMinutes(WeatherCycleRandomMinutes, WeatherCycleRandomMinMinutes, WeatherCycleRandomMaxMinutes, legacyCycle, WeatherCycleMinutes);
         WeatherCycleMode = null;
         WeatherCycleMinutes = 0f;
-        WeatherCycleRandomMinMinutes = float.IsFinite(WeatherCycleRandomMinMinutes) && WeatherCycleRandomMinMinutes > 0f
-            ? Math.Clamp(WeatherCycleRandomMinMinutes, MinWeatherCycleMinutes, MaxWeatherCycleMinutes) : 5f;
-        WeatherCycleRandomMaxMinutes = float.IsFinite(WeatherCycleRandomMaxMinutes) && WeatherCycleRandomMaxMinutes > 0f
-            ? Math.Clamp(WeatherCycleRandomMaxMinutes, MinWeatherCycleMinutes, MaxWeatherCycleMinutes) : 20f;
-        if (WeatherCycleRandomMaxMinutes < WeatherCycleRandomMinMinutes) WeatherCycleRandomMaxMinutes = WeatherCycleRandomMinMinutes;
+        WeatherCycleRandomMinMinutes = 0f;
+        WeatherCycleRandomMaxMinutes = 0f;
         Language = AudioTaskbar.Lang.Normalize(Language);
         SoundMasterVolume = Math.Clamp(SoundMasterVolume, 0, 100);
         var vols = new Dictionary<string, int>();
@@ -302,6 +309,43 @@ public sealed class AppConfig
         RgbaBar = ParseColor(BarColor, Color.FromArgb(255, 232, 244, 255));
         EffectiveOpacity = Math.Clamp(Opacity * Intensity, 0f, 1f);
         EffectiveBarOpacity = Math.Clamp(BarOpacity * Intensity, 0f, 1f);
+    }
+
+    /// <summary>
+    /// One interval for "Ngẫu nhiên". Preference: the current field, then a legacy v5.4
+    /// <c>weatherCycleMode: interval</c> length, then the rounded average of the old min/max
+    /// range (the expected wait of a uniform draw between them), then <see cref="DefaultWeatherCycleMinutes"/>.
+    /// Idempotent: a second call keeps the already-resolved value.
+    /// </summary>
+    internal static float ResolveWeatherCycleMinutes(float minutes, float min, float max, string? legacyMode, float legacyInterval)
+    {
+        float raw;
+        if (TryWeatherMinutes(minutes, out var resolved)) raw = resolved;
+        else if (legacyMode == WeatherCycle.Interval && TryWeatherMinutes(legacyInterval, out resolved)) raw = resolved;
+        else
+        {
+            bool hasMin = TryWeatherMinutes(min, out var lo);
+            bool hasMax = TryWeatherMinutes(max, out var hi);
+            raw = (hasMin, hasMax) switch
+            {
+                (true, true) => (lo + hi) / 2f,
+                (true, false) => lo,
+                (false, true) => hi,
+                _ => DefaultWeatherCycleMinutes
+            };
+        }
+        return Math.Clamp(MathF.Round(raw, 1, MidpointRounding.AwayFromZero), MinWeatherCycleMinutes, MaxWeatherCycleMinutes);
+    }
+
+    private static bool TryWeatherMinutes(float value, out float clamped)
+    {
+        if (float.IsFinite(value) && value > 0f)
+        {
+            clamped = Math.Clamp(value, MinWeatherCycleMinutes, MaxWeatherCycleMinutes);
+            return true;
+        }
+        clamped = 0f;
+        return false;
     }
 
     /// <summary>cycle (default) | real | day (fixed daytime) | night (fixed night).</summary>

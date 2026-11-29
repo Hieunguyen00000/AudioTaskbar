@@ -216,11 +216,14 @@ public class V54ConfigTests
         var c = new AppConfig { SeasonCycleMinutes = -5, WeatherCycleMinutes = float.NaN, WeatherCycleRandomMinMinutes = 30, WeatherCycleRandomMaxMinutes = 2, WeatherCycleMode = "RANDOM" };
         c.Normalize();
         Assert.Equal(30f, c.SeasonCycleMinutes);
-        Assert.True(c.WeatherCycleRandomMaxMinutes >= c.WeatherCycleRandomMinMinutes);
+        Assert.Equal(16f, c.WeatherCycleRandomMinutes); // inverted 30–2 range averages; no crash
+        Assert.Equal(0f, c.WeatherCycleRandomMinMinutes);
+        Assert.Equal(0f, c.WeatherCycleRandomMaxMinutes);
         Assert.Equal("random", c.WeatherPreview);   // legacy "Tự đổi thời tiết: Ngẫu nhiên" → weather "Ngẫu nhiên"
         Assert.Null(c.WeatherCycleMode);
-        var d = new AppConfig { SeasonCycleMinutes = 99999, WeatherCycleMode = "weird", WeatherPreview = "rain" }; d.Normalize();
+        var d = new AppConfig { SeasonCycleMinutes = 99999, WeatherCycleMode = "weird", WeatherPreview = "rain", WeatherCycleRandomMinutes = 99999 }; d.Normalize();
         Assert.Equal(AppConfig.MaxSeasonCycleMinutes, d.SeasonCycleMinutes);
+        Assert.Equal(AppConfig.MaxWeatherCycleMinutes, d.WeatherCycleRandomMinutes);
         Assert.Equal("rain", d.WeatherPreview);
         Assert.Null(d.WeatherCycleMode);
     }

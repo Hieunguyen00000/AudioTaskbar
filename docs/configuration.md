@@ -172,8 +172,8 @@ Bảo vệ khi file config hỏng (v5.3): JSON lỗi / sai kiểu không làm ap
 |---|---|---|
 | `season` | `"summer"` | `spring`, `summer`, `autumn`, `winter` (chấp nhận `xuân`, `hạ`/`hè`, `thu`, `đông`), hoặc hai chế độ tự động (v5.4.2): `cycle` = *Tự đổi mùa* (xuân → hè → thu → đông, mỗi mùa `seasonCycleMinutes` phút, bắt đầu từ mùa thực tế hiện tại), `real` = *Thực tế* (mùa thật theo ngày và vị trí, xem bên dưới). Hè là giao diện cũ. Chọn thời tiết *Tuyết rơi* tự đặt `winter`; rời mùa đông khi đang chọn tuyết thì thời tiết về *Thực tế*. |
 | `seasonCycleMinutes` | `30` | Số phút thật cho mỗi mùa ở chế độ `cycle` (0,5–10080). Bảng điều khiển chỉ hiện ô này khi chọn *Tự đổi mùa*. |
-| `weatherPreview` = `"random"` | — | v5.4.2 *Ngẫu nhiên*: chờ ngẫu nhiên trong `[weatherCycleRandomMinMinutes, weatherCycleRandomMaxMinutes]` rồi chọn thời tiết hợp mùa (không lặp lại liền kề, tuyết chỉ vào mùa đông). Trước lần đổi đầu tiên cảnh theo thời tiết thật. Chỉ ảnh hưởng cảnh đang chạy. |
-| `weatherCycleRandomMinMinutes` / `weatherCycleRandomMaxMinutes` | `5` / `20` | Khoảng chờ của *Ngẫu nhiên* (0,5–1440). Bảng điều khiển hiện dòng *Đổi sau mỗi* chỉ khi chọn *Ngẫu nhiên*. |
+| `weatherPreview` = `"random"` | — | v5.4.2 *Ngẫu nhiên*: chờ `weatherCycleRandomMinutes` phút rồi chọn thời tiết hợp mùa (không lặp lại liền kề, tuyết chỉ vào mùa đông). Trước lần đổi đầu tiên cảnh theo thời tiết thật. Chỉ ảnh hưởng cảnh đang chạy. |
+| `weatherCycleRandomMinutes` | `12.5` | Số phút giữa mỗi lần đổi của *Ngẫu nhiên* (0,5–1440). Mặc định 12,5 là trung điểm của khoảng cũ 5–20, nên cấu hình chưa từng chỉnh vẫn giữ nhịp chờ điển hình. Bảng điều khiển hiện dòng *Đổi sau mỗi* chỉ khi chọn *Ngẫu nhiên*. |
 | `showIconPadding` | `true` | Vùng đệm (nền xám mờ + viền khoét) quanh icon ứng dụng trên taskbar. `false` = cảnh vật sát icon, không có dải xám. |
 | `language` | `"vi"` | v5.5 ngôn ngữ giao diện (bảng điều khiển, menu khay, thông báo): `vi` (Tiếng Việt), `en` (English), `ja` (日本語), `zh-Hans` (中文简体). Thiếu khóa hoặc giá trị lạ = `vi`. Đổi trong *Cài đặt → Hệ thống → Ngôn ngữ* thì áp dụng ngay, không cần khởi động lại. |
 | `soundMasterVolume` | `0` | Âm lượng tổng 0–100. |
@@ -186,8 +186,9 @@ Bảo vệ khi file config hỏng (v5.3): JSON lỗi / sai kiểu không làm ap
 | Khóa cũ | Chuyển thành |
 |---|---|
 | `seasonCycleEnabled: true` | `season = "cycle"` |
-| `weatherCycleMode: "random"` | `weatherPreview = "random"`, giữ khoảng min/max |
-| `weatherCycleMode: "interval"` + `weatherCycleMinutes: N` | `weatherPreview = "random"` với min = max = N |
+| `weatherCycleMode: "random"` | `weatherPreview = "random"`; khoảng min/max cũ thành một khoảng chờ (trung bình làm tròn 1 chữ số thập phân) |
+| `weatherCycleMode: "interval"` + `weatherCycleMinutes: N` | `weatherPreview = "random"` với `weatherCycleRandomMinutes = N` |
+| `weatherCycleRandomMinMinutes` / `weatherCycleRandomMaxMinutes` | `weatherCycleRandomMinutes` = trung bình làm tròn của hai đầu (nếu chỉ còn một giá trị hợp lệ thì dùng giá trị đó) |
 | `regionMode`: `rome` / `giza` / `santorini` | `auto` |
 
 ### Mùa *Thực tế* (v5.4.2)

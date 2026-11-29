@@ -77,7 +77,7 @@ Thay đổi trong bảng điều khiển được xem trước ngay; bấm **Lư
 | Ẩn cửa sổ, app vẫn chạy | **Đóng (Ẩn xuống khay)** hoặc nút ✕ |
 | Thoát hẳn, trả taskbar gốc | **Kết thúc (Thoát)** trên bảng điều khiển hoặc menu khay |
 | Khu vực | *Cảnh vật & Thời tiết* — Tự động theo máy, TP. Hồ Chí Minh, Bà Rịa – Vũng Tàu, Hà Nội, Đà Nẵng – Hội An, Tokyo, Paris, **Sydney, New York** (v5.4), Mặc định |
-| Thời tiết | *Thực tế* (Open-Meteo), **Ngẫu nhiên** (đổi sau khoảng phút ngẫu nhiên, hợp mùa) hoặc xem trước: Nắng đẹp, Mây trôi, Mưa rào, Giông bão, Tuyết rơi, **Đêm sao** |
+| Thời tiết | *Thực tế* (Open-Meteo), **Ngẫu nhiên** (đổi sau mỗi N phút, hợp mùa) hoặc xem trước: Nắng đẹp, Mây trôi, Mưa rào, Giông bão, Tuyết rơi, **Đêm sao** |
 | Ngày & đêm | Theo chu kỳ tùy chỉnh, theo giờ thật, cố định ban ngày, cố định ban đêm |
 | Độ dài chu kỳ | `0,5`–`10080` phút/ngày (30 giây đến 7 ngày). Chỉ bật khi đang ở chế độ chu kỳ |
 | Tàu hỏa | Bật/tắt và số **phút/vòng**: tàu vào ga chậm dần, dừng ngắn ở sân ga nhỏ, khách xuống rồi khách lên, đóng cửa, rời ga và tăng tốc |
@@ -106,7 +106,7 @@ Cấu hình, log và cache nằm ở `%LOCALAPPDATA%\AudioTaskbar\` (`config.jso
 | `weatherPreview` | `"live"` | `live`, `random` (Ngẫu nhiên), `sunny`, `cloudy`, `rain`, `storm`, `snow`, `night` (Đêm sao) |
 | `season` | `"summer"` | `real` (Thực tế), `cycle` (Tự đổi mùa), `spring`, `summer`, `autumn`, `winter` |
 | `seasonCycleMinutes` | `30` | Số phút mỗi mùa khi `season` là `cycle` |
-| `weatherCycleRandom{Min,Max}Minutes` | `5` / `20` | Khoảng chờ của thời tiết *Ngẫu nhiên* |
+| `weatherCycleRandomMinutes` | `12.5` | Số phút giữa mỗi lần đổi thời tiết *Ngẫu nhiên* (`0.5`–`1440`) |
 | `showIconPadding` | `true` | Vùng đệm xám quanh icon |
 | `soundMasterVolume`, `soundVolumes` | tất cả `0` | Âm thanh nền 0–100 (tổng chỉ do bạn chỉnh) |
 | `soundAutoMix` / `soundManual` | `true` / `[]` | Tự phối từng hiệu ứng theo cảnh; danh sách hiệu ứng đã kéo tay |

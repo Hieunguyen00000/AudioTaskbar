@@ -125,7 +125,7 @@ public class SeasonWeatherCycleTests
     [Fact]
     public void Random_weather_catches_up_after_a_long_gap_without_looping_forever()
     {
-        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinMinutes = 1, WeatherCycleRandomMaxMinutes = 1 }; c.Normalize();
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 1 }; c.Normalize();
         var s = new WeatherScheduler(new Random(3));
         s.Current(T0, c, SeasonId.Summer);
         var r = s.Current(T0.AddDays(2), c, SeasonId.Summer);
@@ -138,7 +138,7 @@ public class SeasonWeatherCycleTests
     [Fact]
     public void Random_mode_never_repeats_the_same_weather_twice_in_a_row()
     {
-        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinMinutes = 1, WeatherCycleRandomMaxMinutes = 1 }; c.Normalize();
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 1 }; c.Normalize();
         var s = new WeatherScheduler(new Random(99));
         string? prev = null;
         for (int i = 0; i < 500; i++)
@@ -151,11 +151,10 @@ public class SeasonWeatherCycleTests
     }
 
     [Fact]
-    public void Random_mode_waits_a_random_time_inside_the_configured_range()
+    public void Random_mode_waits_the_configured_interval_every_time()
     {
-        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinMinutes = 3, WeatherCycleRandomMaxMinutes = 8 }; c.Normalize();
-        var rng = new Random(5);
-        var s = new WeatherScheduler(rng);
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 5.5f }; c.Normalize();
+        var s = new WeatherScheduler(new Random(5));
         var waits = new List<double>();
         s.Current(T0, c, SeasonId.Autumn);
         var prevNext = s.NextChangeUtc;
@@ -166,14 +165,13 @@ public class SeasonWeatherCycleTests
             waits.Add((s.NextChangeUtc - prevNext).TotalMinutes);
             prevNext = s.NextChangeUtc;
         }
-        Assert.All(waits, w => Assert.InRange(w, 2.99, 8.01));
-        Assert.True(waits.Max() - waits.Min() > 1.5, "waits should vary");
+        Assert.All(waits, w => Assert.Equal(5.5, w, 4));
     }
 
     [Fact]
     public void Random_mode_only_picks_snow_in_winter()
     {
-        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinMinutes = 0.5f, WeatherCycleRandomMaxMinutes = 0.5f }; c.Normalize();
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 0.5f }; c.Normalize();
         foreach (var season in Seasons.All)
         {
             var s = new WeatherScheduler(new Random(11));
@@ -186,7 +184,7 @@ public class SeasonWeatherCycleTests
     [Fact]
     public void Weather_that_no_longer_fits_the_season_is_replaced_at_once()
     {
-        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinMinutes = 60, WeatherCycleRandomMaxMinutes = 60 }; c.Normalize();
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 60 }; c.Normalize();
         var s = new WeatherScheduler(new Random(2));
         string? w = null;
         for (int i = 0; i < 50 && w != "snow"; i++) { s.Reset(); w = s.Current(T0, c, SeasonId.Winter); }
@@ -211,9 +209,9 @@ public class SeasonWeatherCycleTests
     }
 
     [Theory]
-    [InlineData("interval", 7f, 7f, 7f)]       // v5.4 "Theo khoảng thời gian" 7 min → Ngẫu nhiên changing every 7 min
-    [InlineData("random", 0f, 4f, 9f)]          // v5.4 "Ngẫu nhiên" keeps its range
-    public void Legacy_weather_cycle_migrates_to_the_random_entry(string mode, float interval, float lo, float hi)
+    [InlineData("interval", 7f, 7f)]       // v5.4 "Theo khoảng thời gian" 7 min → Ngẫu nhiên changing every 7 min
+    [InlineData("random", 0f, 6.5f)]       // v5.4 "Ngẫu nhiên" 4–9 min → midpoint 6.5
+    public void Legacy_weather_cycle_migrates_to_the_random_entry(string mode, float interval, float expected)
     {
         using var d = new TempDir();
         var p = d.File("config.json");
@@ -221,14 +219,71 @@ public class SeasonWeatherCycleTests
             interval.ToString(System.Globalization.CultureInfo.InvariantCulture) + ", \"weatherCycleRandomMinMinutes\": 4, \"weatherCycleRandomMaxMinutes\": 9 }");
         var c = ConfigStore.Load(p);
         Assert.Equal("random", c.WeatherPreview);
-        Assert.Equal(lo, c.WeatherCycleRandomMinMinutes);
-        Assert.Equal(hi, c.WeatherCycleRandomMaxMinutes);
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes);
+        Assert.Equal(0f, c.WeatherCycleRandomMinMinutes);
+        Assert.Equal(0f, c.WeatherCycleRandomMaxMinutes);
         var json = File.ReadAllText(p);
         Assert.DoesNotContain("weatherCycleMode", json);
         Assert.DoesNotContain("seasonCycleEnabled", json);
+        Assert.DoesNotContain("weatherCycleRandomMinMinutes", json);
+        Assert.DoesNotContain("weatherCycleRandomMaxMinutes", json);
+        Assert.Contains("weatherCycleRandomMinutes", json);
         var off = d.File("off.json");
         File.WriteAllText(off, "{ \"configVersion\": 55, \"weatherPreview\": \"rain\", \"weatherCycleMode\": \"off\" }");
         Assert.Equal("rain", ConfigStore.Load(off).WeatherPreview);
+    }
+
+    [Theory]
+    [InlineData(3f, 8f, 5.5f)]          // midpoint, one decimal
+    [InlineData(5f, 20f, 12.5f)]        // published defaults → same typical wait
+    [InlineData(10f, 10f, 10f)]         // already a single value
+    [InlineData(30f, 2f, 16f)]          // inverted range still averages, no crash
+    [InlineData(0f, 9f, 9f)]            // only max present
+    [InlineData(4f, 0f, 4f)]            // only min present
+    [InlineData(float.NaN, float.PositiveInfinity, 12.5f)]  // unusable pair → default
+    public void Old_min_max_range_migrates_to_the_rounded_average(float min, float max, float expected)
+    {
+        var c = new AppConfig { WeatherCycleRandomMinMinutes = min, WeatherCycleRandomMaxMinutes = max };
+        c.Normalize();
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes);
+        Assert.Equal(0f, c.WeatherCycleRandomMinMinutes);
+        Assert.Equal(0f, c.WeatherCycleRandomMaxMinutes);
+        c.Normalize();
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes); // idempotent
+    }
+
+    [Fact]
+    public void Existing_single_interval_is_kept_even_when_old_min_max_are_also_present()
+    {
+        var c = new AppConfig { WeatherCycleRandomMinutes = 7f, WeatherCycleRandomMinMinutes = 4f, WeatherCycleRandomMaxMinutes = 9f };
+        c.Normalize();
+        Assert.Equal(7f, c.WeatherCycleRandomMinutes);
+    }
+
+    [Fact]
+    public void Fresh_config_uses_the_midpoint_default()
+    {
+        var c = new AppConfig();
+        c.Normalize();
+        Assert.Equal(AppConfig.DefaultWeatherCycleMinutes, c.WeatherCycleRandomMinutes);
+        Assert.Equal(12.5f, c.WeatherCycleRandomMinutes);
+    }
+
+    [Fact]
+    public void Saving_a_migrated_config_writes_only_the_single_interval()
+    {
+        using var d = new TempDir();
+        var p = d.File("config.json");
+        File.WriteAllText(p, "{ \"configVersion\": 56, \"weatherCycleRandomMinMinutes\": 5, \"weatherCycleRandomMaxMinutes\": 20 }");
+        var c = ConfigStore.Load(p);
+        Assert.Equal(12.5f, c.WeatherCycleRandomMinutes);
+        // Schema is already 56, so Load does not rewrite; an explicit save persists the migration.
+        ConfigStore.Save(p, c);
+        var json = File.ReadAllText(p);
+        Assert.Contains("\"weatherCycleRandomMinutes\": 12.5", json);
+        Assert.DoesNotContain("weatherCycleRandomMinMinutes", json);
+        Assert.DoesNotContain("weatherCycleRandomMaxMinutes", json);
+        Assert.Equal(12.5f, ConfigStore.Load(p).WeatherCycleRandomMinutes);
     }
 
     [Theory]
