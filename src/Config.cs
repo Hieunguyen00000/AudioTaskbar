@@ -153,6 +153,11 @@ public sealed class AppConfig
     public bool SoundAutoMix { get; set; } = true;
     /// <summary>Effect ids the user set by hand while the automatic mix is on; their <see cref="SoundVolumes"/> value is kept as is.</summary>
     public List<string> SoundManual { get; set; } = new();
+    /// <summary>
+    /// v5.5 interface language: "vi" (Tiếng Việt, default) | "en" | "ja" | "zh-Hans". A file without the key, or with an
+    /// unknown value, stays Vietnamese; no schema bump is needed.
+    /// </summary>
+    public string Language { get; set; } = AudioTaskbar.Lang.Vi;
     /// <summary>v5.4.2 airplane: it appears low in the air at the left, climbs, cruises across the middle, then descends and leaves at the right. No runway; it never touches the ground. Cycle minutes is how often a flight passes.</summary>
     public bool ShowAirplane { get; set; } = true;
     /// <summary>Minutes between flights (one climb / cruise / descent cycle plus a gap).</summary>
@@ -239,6 +244,7 @@ public sealed class AppConfig
         WeatherCycleRandomMaxMinutes = float.IsFinite(WeatherCycleRandomMaxMinutes) && WeatherCycleRandomMaxMinutes > 0f
             ? Math.Clamp(WeatherCycleRandomMaxMinutes, MinWeatherCycleMinutes, MaxWeatherCycleMinutes) : 20f;
         if (WeatherCycleRandomMaxMinutes < WeatherCycleRandomMinMinutes) WeatherCycleRandomMaxMinutes = WeatherCycleRandomMinMinutes;
+        Language = AudioTaskbar.Lang.Normalize(Language);
         SoundMasterVolume = Math.Clamp(SoundMasterVolume, 0, 100);
         var vols = new Dictionary<string, int>();
         foreach (var id in SoundEffects.Ids)

@@ -17,10 +17,10 @@ internal static class Seasons
         SeasonId.Spring => "spring", SeasonId.Autumn => "autumn", SeasonId.Winter => "winter", _ => "summer"
     };
 
-    public static string NameVi(SeasonId s) => s switch
-    {
-        SeasonId.Spring => "Mùa xuân", SeasonId.Autumn => "Mùa thu", SeasonId.Winter => "Mùa đông", _ => "Mùa hè"
-    };
+    public static string NameVi(SeasonId s) => S.KeyIn(Lang.Vi, "Season." + Id(s));
+
+    /// <summary>v5.5: the season's name in the interface language.</summary>
+    public static string Name(SeasonId s) => S.Season(Id(s));
 
     /// <summary>Accepts ids, Vietnamese names (with or without diacritics) and English names; anything else is summer.</summary>
     public static SeasonId Parse(string? text)

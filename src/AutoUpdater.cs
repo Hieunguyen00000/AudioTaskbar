@@ -101,9 +101,9 @@ internal sealed class AutoUpdater : IDisposable
     public const string ManifestAssetName = "latest.json";
     public const string PortableAssetName = "AudioTaskbar.exe";
 
-    public const string MsgNoRelease = "Hiện chưa có bản phát hành mới.";
-    public const string MsgCannotCheck = "Không thể kiểm tra cập nhật lúc này.";
-    public const string MsgInvalid = "Bản cập nhật không hợp lệ nên đã được bỏ qua.";
+    public static string MsgNoRelease => S.UpdNoRelease;
+    public static string MsgCannotCheck => S.UpdCannotCheck;
+    public static string MsgInvalid => S.UpdInvalid;
 
     private readonly HttpClient _http;
     private readonly string _updatesDir;
@@ -159,8 +159,8 @@ internal sealed class AutoUpdater : IDisposable
     private UpdateCheckResult Compare(UpdateInfo info, string source)
     {
         if (info.Version > Current)
-            return new UpdateCheckResult { Status = UpdateStatus.UpdateAvailable, Info = info, Message = "Có bản mới v" + info.Version + ".", Detail = source + " -> " + info.SetupName + " v" + info.Version };
-        return new UpdateCheckResult { Status = UpdateStatus.UpToDate, Info = info, Message = "Bạn đang dùng bản mới nhất (v" + Current + ").", Detail = source + " latest=v" + info.Version };
+            return new UpdateCheckResult { Status = UpdateStatus.UpdateAvailable, Info = info, Message = S.UpdAvailable(info.Version), Detail = source + " -> " + info.SetupName + " v" + info.Version };
+        return new UpdateCheckResult { Status = UpdateStatus.UpToDate, Info = info, Message = S.UpdUpToDate(Current), Detail = source + " latest=v" + info.Version };
     }
 
     private static UpdateCheckResult? HttpFailure(HttpStatusCode code, string what) => code switch
@@ -211,7 +211,7 @@ internal sealed class AutoUpdater : IDisposable
         if (pkgUrl is null || pkgName is null)
             return ver > Current
                 ? Fail(UpdateStatus.NoAsset, "release v" + ver + " has no AudioTaskbar.exe / AudioTaskbar-Setup-*.exe asset")
-                : new UpdateCheckResult { Status = UpdateStatus.UpToDate, Message = "Bạn đang dùng bản mới nhất (v" + Current + ").", Detail = "latest=v" + ver };
+                : new UpdateCheckResult { Status = UpdateStatus.UpToDate, Message = S.UpdUpToDate(Current), Detail = "latest=v" + ver };
         if (sha is null)
         {
             var sums = assets.FirstOrDefault(a => a.Name.Equals(ChecksumAssetName, StringComparison.OrdinalIgnoreCase));
@@ -313,7 +313,7 @@ internal sealed class AutoUpdater : IDisposable
     public async Task<string> DownloadAndVerifyAsync(UpdateInfo info, bool requireChecksum, IProgress<double>? progress = null, CancellationToken token = default)
     {
         if (string.IsNullOrEmpty(info.SetupUrl)) throw new UpdateVerificationException(MsgInvalid);
-        if (requireChecksum && info.Sha256 is null) throw new UpdateVerificationException("Bản cập nhật chưa có mã kiểm tra SHA-256 nên không được tự cài.");
+        if (requireChecksum && info.Sha256 is null) throw new UpdateVerificationException(S.UpdNoChecksum);
         var name = string.IsNullOrWhiteSpace(info.SetupName) ? PortableAssetName : Path.GetFileName(info.SetupName.Replace('\\', '/'));
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             throw new UpdateVerificationException(MsgInvalid);
@@ -341,7 +341,7 @@ internal sealed class AutoUpdater : IDisposable
                 }
             }
             if (info.Sha256 is not null && !VerifySha256(part, info.Sha256))
-                throw new UpdateVerificationException("Tệp cập nhật bị hỏng hoặc bị thay đổi (SHA-256 không khớp) — đã hủy cập nhật.");
+                throw new UpdateVerificationException(S.UpdChecksumMismatch);
             File.Move(part, final, overwrite: true);
             progress?.Report(1);
             return final;

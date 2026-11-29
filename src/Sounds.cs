@@ -14,6 +14,8 @@ internal static class SoundEffects
     };
 
     public static IEnumerable<string> Ids => All.Select(a => a.Id);
+    /// <summary>v5.5: an effect's name in the interface language.</summary>
+    public static string Name(string id) => S.Sound(id);
     public static bool IsKnown(string? id) => id is not null && All.Any(a => a.Id == id);
 }
 

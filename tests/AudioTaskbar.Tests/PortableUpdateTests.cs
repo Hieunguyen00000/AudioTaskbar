@@ -88,7 +88,7 @@ public class PortableUpdateTests
         Assert.DoesNotContain("Hieunguyen00000", r.Message);
         Assert.DoesNotContain("github", r.Message, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("http", r.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.True(r.Message is AutoUpdater.MsgNoRelease or AutoUpdater.MsgCannotCheck);
+        Assert.True(r.Message == AutoUpdater.MsgNoRelease || r.Message == AutoUpdater.MsgCannotCheck);
         Assert.False(string.IsNullOrEmpty(r.Detail));
     }
 

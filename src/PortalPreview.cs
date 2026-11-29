@@ -4,7 +4,7 @@ namespace AudioTaskbar;
 
 /// <summary>
 /// AudioTaskbar.exe --render-portal out.png [--expand none|settings|sound|both] [--season autumn|cycle|real] [--weather rain|random]
-/// [--region sydney] [--dirty 1] [--volumes 1] [--manual 1] [--only-sound 1] [--scale 1.5] [--screen-height 1032]. Draws the control panel off-screen with a fake host:
+/// [--region sydney] [--lang vi|en|ja|zh-Hans] [--dirty 1] [--volumes 1] [--manual 1] [--only-sound 1] [--scale 1.5] [--screen-height 1032]. Draws the control panel off-screen with a fake host:
 /// no tray, no taskbar, no real config. --scale lays the panel out for that display scale (1.25 = 125 %), exactly as on a monitor
 /// with that DPI; --screen-height also fits the window into a work area that tall and draws the whole window (scroll bar included).
 /// </summary>
@@ -16,7 +16,7 @@ internal static class PortalPreview
         public AppConfig Config { get; }
         public bool EffectOn => true;
         public bool Fused => true;
-        public string StatusText => "Đang chạy";
+        public string StatusText => S.StatusOn;
         public string HotkeyDisplay => "F8";
         public bool HotkeyOk => true;
         public UpdateCheckResult? LastUpdateResult => null;
@@ -50,7 +50,8 @@ internal static class PortalPreview
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : d;
         }
         var outPath = Get("--render-portal", "portal.png");
-        var cfg = new AppConfig { Season = Get("--season", "summer"), WeatherPreview = Get("--weather", "live"), RegionMode = Get("--region", "hcmc") };
+        var cfg = new AppConfig { Season = Get("--season", "summer"), WeatherPreview = Get("--weather", "live"), RegionMode = Get("--region", "hcmc"), Language = Get("--lang", Lang.Vi) };
+        Lang.Set(cfg.Language);
         if (Get("--volumes", "0") == "1") { cfg.SoundMasterVolume = 60; cfg.SoundVolumes["rain"] = 40; cfg.SoundVolumes["birds"] = 70; cfg.SoundVolumes["waves"] = 30; }
         if (Get("--manual", "0") == "1") SoundMix.SetManual(cfg, "rain", 40);      // one effect set by hand: the "Phối lại theo cảnh" button is enabled
         cfg.Normalize();

@@ -175,6 +175,7 @@ Bảo vệ khi file config hỏng (v5.3): JSON lỗi / sai kiểu không làm ap
 | `weatherPreview` = `"random"` | — | v5.4.2 *Ngẫu nhiên*: chờ ngẫu nhiên trong `[weatherCycleRandomMinMinutes, weatherCycleRandomMaxMinutes]` rồi chọn thời tiết hợp mùa (không lặp lại liền kề, tuyết chỉ vào mùa đông). Trước lần đổi đầu tiên cảnh theo thời tiết thật. Chỉ ảnh hưởng cảnh đang chạy. |
 | `weatherCycleRandomMinMinutes` / `weatherCycleRandomMaxMinutes` | `5` / `20` | Khoảng chờ của *Ngẫu nhiên* (0,5–1440). Bảng điều khiển hiện dòng *Đổi sau mỗi* chỉ khi chọn *Ngẫu nhiên*. |
 | `showIconPadding` | `true` | Vùng đệm (nền xám mờ + viền khoét) quanh icon ứng dụng trên taskbar. `false` = cảnh vật sát icon, không có dải xám. |
+| `language` | `"vi"` | v5.5 ngôn ngữ giao diện (bảng điều khiển, menu khay, thông báo): `vi` (Tiếng Việt), `en` (English), `ja` (日本語), `zh-Hans` (中文简体). Thiếu khóa hoặc giá trị lạ = `vi`. Đổi trong *Cài đặt → Hệ thống → Ngôn ngữ* thì áp dụng ngay, không cần khởi động lại. |
 | `soundMasterVolume` | `0` | Âm lượng tổng 0–100. |
 | `soundVolumes` | tất cả `0` | Âm lượng từng hiệu ứng 0–100: `rain`, `thunder`, `wind`, `traffic`, `horns`, `train`, `airplane`, `birds`, `insects`, `animals`, `waves`. Âm thực tế = tổng × từng hiệu ứng × mức cảnh (khu vực, thời tiết, mùa, giờ). Khi `soundAutoMix` bật, chỉ các hiệu ứng có trong `soundManual` dùng giá trị ở đây. |
 | `soundAutoMix` | `true` | v5.4.2 *Tự phối theo cảnh*: mỗi hiệu ứng dùng mức chuẩn theo cảnh (bảng dưới). Tắt đi thì mức đang nghe trở thành giá trị của bạn trong `soundVolumes`. |

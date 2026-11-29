@@ -159,8 +159,8 @@ internal static class SceneClock
     public static string CycleLabel(float minutes)
     {
         var vi = System.Globalization.CultureInfo.InvariantCulture;
-        if (minutes < 1f) return (minutes * 60f).ToString("0", vi) + " giây";
-        return minutes.ToString("0.##", vi) + " phút";
+        if (minutes < 1f) return S.Seconds((minutes * 60f).ToString("0", vi));
+        return S.Minutes(minutes.ToString("0.##", vi));
     }
 
     public static DayPhase PhaseAtHour(float h)
@@ -254,7 +254,7 @@ internal static class SceneClock
             rain = kind is WeatherKind.Storm ? 1f : kind is WeatherKind.Rain ? 0.7f : Math.Clamp(live.Precipitation / 6f, 0f, 1f);
 
         float snow = live is { Ok: true } && kind == WeatherKind.Snow ? WeatherCodes.SnowAmount(live.WeatherCode) : 0f;
-        string cond = live is { Ok: true } ? live.ConditionVi : "…";
+        string cond = live is { Ok: true } ? live.Condition : "…";
         string temp = live is { Ok: true }
             ? live.TemperatureText(cfg.WeatherUnits == "fahrenheit")
             : "—";
@@ -266,37 +266,37 @@ internal static class SceneClock
             case "nang":
             case "nắng đẹp":
                 kind = WeatherKind.Clear;
-                cloud = 0.12f; rain = 0f; cond = "Nắng đẹp";
+                cloud = 0.12f; rain = 0f; cond = S.Weather("sunny");
                 break;
             case "cloudy":
             case "may":
             case "mây trôi":
                 kind = WeatherKind.Cloudy;
-                cloud = 0.85f; rain = 0f; cond = "Mây trôi";
+                cloud = 0.85f; rain = 0f; cond = S.Weather("cloudy");
                 break;
             case "rain":
             case "mua":
             case "mưa rào":
                 kind = WeatherKind.Rain;
-                cloud = 0.9f; rain = 0.85f; cond = "Mưa rào";
+                cloud = 0.9f; rain = 0.85f; cond = S.Weather("rain");
                 break;
             case "storm":
             case "giong":
             case "giông bão":
                 kind = WeatherKind.Storm;
-                cloud = 1f; rain = 1f; cond = "Giông bão";
+                cloud = 1f; rain = 1f; cond = S.Weather("storm");
                 break;
             case "snow":
             case "tuyet":
             case "tuyết rơi":
                 kind = WeatherKind.Snow;
-                cloud = 0.85f; rain = 0f; snow = 0.75f; cond = "Tuyết rơi";
+                cloud = 0.85f; rain = 0f; snow = 0.75f; cond = S.Weather("snow");
                 break;
             case "night":
             case "dem":
             case "đêm sao":
                 kind = WeatherKind.Clear;
-                cloud = 0.15f; rain = 0f; cond = "Đêm sao";
+                cloud = 0.15f; rain = 0f; cond = S.Weather("night");
                 break;
             default:
                 // live weather supplies the sky condition; the scene clock supplies the time.
@@ -1679,7 +1679,7 @@ internal sealed partial class DioramaRenderer
         l1 = mood.Ok ? mood.TemperatureText : "…";
         l2 = level switch
         {
-            0 => mood.Ok ? mood.ConditionVi + " · " + mood.Place : "thời tiết",
+            0 => mood.Ok ? mood.ConditionVi + " · " + mood.Place : S.Condition("unknown"),
             1 => mood.Ok ? mood.ConditionVi : "",
             _ => ""
         };

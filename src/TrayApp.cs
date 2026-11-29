@@ -98,6 +98,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         _cfg.EnableAudio = false;
         if (string.IsNullOrWhiteSpace(_cfg.WeatherPreview)) _cfg.WeatherPreview = "live";
         _cfg.Normalize();
+        Lang.Set(_cfg.Language);
         _savedJson = Snapshot(_cfg);
         _layout = new TaskbarLayoutProbe(Log);
         _layout.Changed += () => _layoutDirty = true;
@@ -204,7 +205,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         if (justUpdated)
             AutoUpdater.StampInstalledVersion(Path.GetDirectoryName(Environment.ProcessPath ?? Application.ExecutablePath) ?? "", AutoUpdater.AppVersion());
         if (justUpdated)
-            NotifyBalloon("Đã cập nhật lên Audio Taskbar v" + AutoUpdater.AppVersion());
+            NotifyBalloon(S.BalloonUpdated(AutoUpdater.AppVersion()));
         if (!startMinimized)
             BeginInvoke(ShowPortal);
     }
@@ -225,7 +226,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     public string UpdateStage => _updateStage;
 
     /// <summary>v5.4.2: just on / off (the "Hòa nền sau icon" detail was dropped from the panel header); safe mode is still named.</summary>
-    public string StatusText => _paused ? "Đang tắt" : (Fused ? "Đang bật" : "Đang bật · Chế độ an toàn");
+    public string StatusText => _paused ? S.StatusOff : (Fused ? S.StatusOn : S.StatusSafe);
 
     public PortalInfo WeatherInfo
     {
@@ -257,6 +258,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             change(_cfg);
             _cfg.Normalize();
         }
+        ApplyLanguage();
         if (refreshWeather) _weather.RefreshNow(_cfg);
         if (hotkey) RegisterConfiguredHotkey();
         if (fusion)
@@ -271,6 +273,24 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         }
         UpdateTip();
         RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// v5.5: follow <see cref="AppConfig.Language"/> live. The tray menu is rebuilt in the new language and the tooltip
+    /// refreshed; the control panel retranslates itself when it sees the change (<see cref="PortalForm"/>).
+    /// </summary>
+    private void ApplyLanguage()
+    {
+        if (!Lang.Set(_cfg.Language)) return;
+        Log("Language: " + Lang.Current);
+        try
+        {
+            var old = _tray.ContextMenuStrip;
+            _tray.ContextMenuStrip = BuildMenu();
+            if (old is not null) BeginInvoke(new Action(old.Dispose));
+        }
+        catch (Exception ex) { Log("Language: menu rebuild failed: " + ex.Message); }
+        UpdateTip();
     }
 
     public void SaveConfig()
@@ -321,12 +341,12 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         {
             _updateStage = StoreEdition.StoreUpdateMessage + ".";
             if (manual)
-                NotifyBalloon(StoreEdition.StoreUpdateMessage + " — không cần kiểm tra thủ công.");
+                NotifyBalloon(S.BalloonStoreNoManual(StoreEdition.StoreUpdateMessage));
             RaiseStateChanged();
             return;
         }
         if (_updateBusy || _exiting) return;
-        _updateBusy = true; _updateStage = "Đang kiểm tra…"; _updateProgress = -1;
+        _updateBusy = true; _updateStage = S.StageChecking; _updateProgress = -1;
         RaiseStateChanged();
         try
         {
@@ -341,7 +361,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
                     await InstallUpdateAsync(info, requireChecksum: true).ConfigureAwait(true);
                 else
                 {
-                    if (!manual) NotifyBalloon("Có bản mới Audio Taskbar v" + info.Version + " — mở bảng điều khiển để cập nhật.");
+                    if (!manual) NotifyBalloon(S.BalloonNewVersion(info.Version));
                     if (dev && !manual) Log("Update: developer checkout — not self-installing (" + exeDir + ").");
                 }
             }
@@ -361,14 +381,14 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
 
     private async Task InstallUpdateAsync(UpdateInfo info, bool requireChecksum)
     {
-        _updateStage = "Đang tải v" + info.Version + "…";
+        _updateStage = S.StageDownloading(info.Version);
         RaiseStateChanged();
         var progress = new Progress<double>(p => { _updateProgress = p; RaiseStateChanged(); });
         string setup;
         string target = Environment.ProcessPath ?? Application.ExecutablePath;
         if (info.IsPortable && !AutoUpdater.CanWriteNextTo(target))
         {
-            _updateStage = "Không có quyền ghi vào thư mục của ứng dụng — hãy chép AudioTaskbar.exe ra thư mục khác (ví dụ Desktop) rồi cập nhật.";
+            _updateStage = S.StageNoWrite;
             Log("Update: target folder not writable: " + target);
             RaiseStateChanged();
             return;
@@ -386,7 +406,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         }
         catch (HttpRequestException ex)
         {
-            _updateStage = "Không tải được bản cập nhật lúc này.";
+            _updateStage = S.StageDownloadFailed;
             Log("Update download failed: " + ex.Message);
             return;
         }
@@ -395,7 +415,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         {
             // v5.3 single-exe update: apply-update.cmd waits for this process to exit cleanly (TAP restore,
             // Explorer untouched), swaps AudioTaskbar.exe atomically (.old backup + rollback) and relaunches it.
-            _updateStage = "Đang cập nhật lên v" + info.Version + " (app sẽ tự khởi động lại)…";
+            _updateStage = S.StageUpdating(info.Version);
             RaiseStateChanged();
             var script = _updater.StartPortableApply(setup, target, _logPath);
             Log("Update: " + script + " started for " + target + " — exiting for the swap.");
@@ -404,7 +424,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         }
         string exeDir = Path.GetDirectoryName(Application.ExecutablePath) ?? AppContext.BaseDirectory;
         var args = AutoUpdater.BuildInstallerArguments(exeDir, AutoUpdater.InstalledLocation());
-        _updateStage = "Đang cài v" + info.Version + " (app sẽ tự khởi động lại)…";
+        _updateStage = S.StageInstalling(info.Version);
         RaiseStateChanged();
         Log("Update: launching installer " + args);
         // The installer stops this process cleanly via Local\AudioTaskbar.Cmd.Exit (TAP restore, no Explorer
@@ -417,6 +437,8 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
+        // v5.5: Japanese / Chinese menus use Yu Gothic UI / Microsoft YaHei UI (see UiFonts); Vietnamese and English keep the system menu font.
+        try { menu.Font = UiFonts.Adapt(SystemFonts.MenuFont ?? Control.DefaultFont); } catch { }
         foreach (var e in TrayMenuModel.TopLevel(StoreEdition.UsesStoreUpdates))
         {
             switch (e.Id)
@@ -426,7 +448,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
                     break;
                 case TrayMenuModel.Open:
                 {
-                    var open = new ToolStripMenuItem(e.Text) { Font = new Font(SystemFonts.MenuFont ?? Control.DefaultFont, FontStyle.Bold) };
+                    var open = new ToolStripMenuItem(e.Text) { Font = new Font(menu.Font, FontStyle.Bold) };
                     open.Click += (_, _) => ShowPortal();
                     menu.Items.Add(open);
                     break;
@@ -454,11 +476,11 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     private ToolStripMenuItem BuildSceneMenu(string text)
     {
         var scene = new ToolStripMenuItem(text);
-        scene.DropDownItems.Add(MakeToggle("Tàu hỏa (" + _cfg.TrainCrossingMinutes.ToString("0.#") + " phút/lượt)", () => _cfg.ShowTrain, v => { _cfg.ShowTrain = v; Persist(); }));
-        scene.DropDownItems.Add(MakeToggle("Máy bay (" + _cfg.AirplaneCycleMinutes.ToString("0.#") + " phút/lượt)", () => _cfg.ShowAirplane, v => { _cfg.ShowAirplane = v; Persist(); }));
-        scene.DropDownItems.Add(MakeToggle("Giao thông đặc trưng khu vực", () => _cfg.ShowCyclist, v => { _cfg.ShowCyclist = v; Persist(); }));
-        scene.DropDownItems.Add(MakeToggle("Chim, đèn phố, cánh hoa", () => _cfg.ShowAmbientDetails, v => { _cfg.ShowAmbientDetails = v; Persist(); }));
-        scene.DropDownItems.Add(MakeToggle("Hiệu ứng thời tiết (mưa, mây, sấm, sương)", () => _cfg.ShowWeatherEffects, v => { _cfg.ShowWeatherEffects = v; Persist(); }));
+        scene.DropDownItems.Add(MakeToggle(S.TrayTrain(_cfg.TrainCrossingMinutes.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)), () => _cfg.ShowTrain, v => { _cfg.ShowTrain = v; Persist(); }));
+        scene.DropDownItems.Add(MakeToggle(S.TrayPlane(_cfg.AirplaneCycleMinutes.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)), () => _cfg.ShowAirplane, v => { _cfg.ShowAirplane = v; Persist(); }));
+        scene.DropDownItems.Add(MakeToggle(S.TrayTraffic, () => _cfg.ShowCyclist, v => { _cfg.ShowCyclist = v; Persist(); }));
+        scene.DropDownItems.Add(MakeToggle(S.TrayAmbient, () => _cfg.ShowAmbientDetails, v => { _cfg.ShowAmbientDetails = v; Persist(); }));
+        scene.DropDownItems.Add(MakeToggle(S.TrayWeatherEffects, () => _cfg.ShowWeatherEffects, v => { _cfg.ShowWeatherEffects = v; Persist(); }));
         scene.DropDownItems.Add(MakeToggle(TrayMenuModel.IconPaddingText, () => _cfg.ShowIconPadding, v => { _cfg.ShowIconPadding = v; Persist(); }));
         return scene;
     }
@@ -479,10 +501,10 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             it.Paint += (_, _) => { try { it.Checked = _cfg.TimeMode == id; } catch { } };
             timeMenu.DropDownItems.Add(it);
         }
-        addTime("cycle", () => "Theo chu kỳ (" + SceneClock.CycleLabel(_cfg.DayCycleMinutes) + "/ngày)");
-        addTime("real", () => "Theo giờ thật");
-        addTime("day", () => "Cố định ban ngày");
-        addTime("night", () => "Cố định ban đêm");
+        addTime("cycle", () => S.TrayTimeCycle(SceneClock.CycleLabel(_cfg.DayCycleMinutes)));
+        addTime("real", () => S.Time("real"));
+        addTime("day", () => S.Time("day"));
+        addTime("night", () => S.Time("night"));
         return timeMenu;
     }
 
@@ -515,7 +537,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             AddRegion(region, id, label);
         }
         region.DropDownItems.Add(new ToolStripSeparator());
-        region.DropDownItems.Add(MakeToggle("Thời tiết theo khu vực đã chọn", () => _cfg.WeatherFollowsRegion, v =>
+        region.DropDownItems.Add(MakeToggle(S.TrayWeatherFollowsRegion, () => _cfg.WeatherFollowsRegion, v =>
         {
             _cfg.WeatherFollowsRegion = v;
             Persist();
@@ -652,7 +674,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             }
             ApplyTrayIcon(on: false);
             UpdateTip();
-            NotifyBalloon("Đã tắt hiệu ứng (" + _hotkeyDisplay + ")");
+            NotifyBalloon(S.BalloonEffectOff(_hotkeyDisplay));
             Log("Effect OFF via " + _hotkeyDisplay + ".");
         }
         else
@@ -673,7 +695,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             else if (WantsSealedTaskbar())
                 TryEnableFusion(initial: false);
             SyncOverlays();
-            NotifyBalloon("Đã bật hiệu ứng (" + _hotkeyDisplay + ")");
+            NotifyBalloon(S.BalloonEffectOn(_hotkeyDisplay));
             Log("Effect ON via " + _hotkeyDisplay + ".");
             RaiseStateChanged();
         }
@@ -709,14 +731,14 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         if (!Hotkey.TryParse(_cfg.Hotkey, out uint mods, out uint vk, out string display))
         {
             Log("Hotkey: cannot parse '" + _cfg.Hotkey + "'. Use e.g. F8 or Ctrl+Alt+F9.");
-            NotifyBalloon("Không hiểu phím tắt '" + _cfg.Hotkey + "'. Sửa hotkey trong config.json.");
+            NotifyBalloon(S.BalloonBadHotkey(_cfg.Hotkey ?? ""));
             return;
         }
         _hotkeyDisplay = display;
         if (!_shellNotify.RegisterToggleHotkey(mods, vk, out int err))
         {
             Log($"Hotkey: RegisterHotKey({display}) failed win32={err}. Change 'hotkey' in config.json.");
-            NotifyBalloon("Không đăng ký được " + display + " (có thể đang dùng bởi app khác). Đổi hotkey trong config.json.");
+            NotifyBalloon(S.BalloonHotkeyFailed(display));
             return;
         }
         _hotkeyRegistered = true;
@@ -802,8 +824,9 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             else
                 DisableFusion();
             RegisterConfiguredHotkey();
-            Log("Config reloaded. preview=" + cfg.WeatherPreview + " hotkey=" + cfg.Hotkey);
-            if (notify) _tray.ShowBalloonTip(1200, "Audio Taskbar", "Đã tải lại cấu hình.", ToolTipIcon.None);
+            ApplyLanguage();
+            Log("Config reloaded. preview=" + cfg.WeatherPreview + " hotkey=" + cfg.Hotkey + " language=" + cfg.Language);
+            if (notify) _tray.ShowBalloonTip(1200, "Audio Taskbar", S.BalloonReloaded, ToolTipIcon.None);
         }
         catch (Exception ex)
         {
@@ -1455,9 +1478,9 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             string weather = w is { Ok: true }
                 ? $" | {w.LocationName} {w.TemperatureText(false)}"
                 : "";
-            string state = _paused ? "TẮT" : "BẬT";
+            string state = _paused ? S.TipOff : S.TipOn;
             string hk = _hotkeyRegistered ? _hotkeyDisplay : (_hotkeyDisplay + "?");
-            _tray.Text = TrimTip($"Audio Taskbar {state} ({hk})" + weather + (_cfg.EffectiveWeather != "live" ? " [" + _cfg.EffectiveWeather + "]" : ""));
+            _tray.Text = TrimTip($"Audio Taskbar {state} ({hk})" + weather + (_cfg.EffectiveWeather != "live" ? " [" + S.Weather(_cfg.EffectiveWeather) + "]" : ""));
         }
         catch { }
         RaiseStateChanged();

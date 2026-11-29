@@ -21,6 +21,8 @@ public sealed class RegionProfile
 {
     public required string Id { get; init; }
     public required string NameVi { get; init; }
+    /// <summary>v5.5: the name in the interface language (<see cref="NameVi"/> stays the Vietnamese one).</summary>
+    public string Name => S.Region(Id);
     /// <summary>Representative city (used when weather follows a manually picked region).</summary>
     public required string WeatherCity { get; init; }
     public double Lat { get; init; }
@@ -130,8 +132,8 @@ public static class RegionCatalog
     /// <summary>Menu / portal order: Vietnam, then world destinations, then the default scene.</summary>
     public static IEnumerable<(string Id, string Label)> PickList()
     {
-        yield return ("auto", "Tự động theo máy");
-        foreach (var r in All) yield return (r.Id, r.Id == "default" ? "Mặc định (quê hương & đô thị)" : r.NameVi);
+        yield return ("auto", S.Region("auto"));
+        foreach (var r in All) yield return (r.Id, r.Id == "default" ? S.Region("default.pick") : r.Name);
     }
 
     public static RegionProfile Get(string? id)

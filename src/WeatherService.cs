@@ -21,6 +21,8 @@ public sealed class WeatherSnapshot
     public string? Error { get; init; }
 
     public string ConditionVi => WeatherCodes.DescribeVi(WeatherCode, IsDay);
+    /// <summary>v5.5: the condition in the interface language (what the panel and the scene show).</summary>
+    public string Condition => WeatherCodes.Describe(WeatherCode, IsDay);
     public string ConditionEn => WeatherCodes.DescribeEn(WeatherCode, IsDay);
     public WeatherKind Kind => WeatherCodes.KindOf(WeatherCode, IsDay);
     public string TemperatureText(bool fahrenheit)
@@ -58,21 +60,28 @@ public static class WeatherCodes
         _ => 0f
     };
 
-    public static string DescribeVi(int code, bool isDay) => code switch
+    /// <summary>v5.5: string-table key (<see cref="S.Condition"/>) of a WMO weather code.</summary>
+    public static string ConditionKey(int code, bool isDay) => code switch
     {
-        0 => isDay ? "Nắng" : "Đêm quang",
-        1 => isDay ? "Ít mây" : "Đêm ít mây",
-        2 => "Mây rải rác",
-        3 => "Nhiều mây",
-        45 or 48 => "Sương mù",
-        51 or 53 or 55 or 56 or 57 => "Mưa phùn",
-        61 or 63 or 65 or 66 or 67 or 80 or 81 or 82 => "Mưa",
-        71 or 77 or 85 => "Tuyết nhẹ",
-        73 => "Tuyết rơi",
-        75 or 86 => "Tuyết dày",
-        95 or 96 or 99 => "Dông",
-        _ => "Thời tiết"
+        0 => isDay ? "clear" : "clearNight",
+        1 => isDay ? "fewClouds" : "fewCloudsNight",
+        2 => "scattered",
+        3 => "overcast",
+        45 or 48 => "fog",
+        51 or 53 or 55 or 56 or 57 => "drizzle",
+        61 or 63 or 65 or 66 or 67 or 80 or 81 or 82 => "rain",
+        71 or 77 or 85 => "lightSnow",
+        73 => "snow",
+        75 or 86 => "heavySnow",
+        95 or 96 or 99 => "thunder",
+        _ => "unknown"
     };
+
+    /// <summary>The condition in Vietnamese, whatever the interface language (logs, tests, place matching).</summary>
+    public static string DescribeVi(int code, bool isDay) => S.KeyIn(Lang.Vi, "Wx." + ConditionKey(code, isDay));
+
+    /// <summary>The condition in the interface language.</summary>
+    public static string Describe(int code, bool isDay) => S.Condition(ConditionKey(code, isDay));
 
     public static string DescribeEn(int code, bool isDay) => code switch
     {
@@ -296,7 +305,7 @@ public sealed class WeatherService : IDisposable
         resp.EnsureSuccessStatusCode();
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(token).ConfigureAwait(false));
         if (!doc.RootElement.TryGetProperty("results", out var results) || results.GetArrayLength() == 0)
-            throw new InvalidOperationException("Không tìm thấy thành phố: " + city);
+            throw new InvalidOperationException(S.CityNotFound(city));
         var r = results[0];
         var name = r.TryGetProperty("name", out var n) ? n.GetString() ?? city : city;
         var admin = r.TryGetProperty("admin1", out var a) ? a.GetString() : null;
@@ -338,7 +347,7 @@ public sealed class WeatherService : IDisposable
             }
             catch (Exception ex) { last = ex; }
         }
-        throw new InvalidOperationException("Không xác định được vị trí: " + (last?.Message ?? "offline"));
+        throw new InvalidOperationException(S.LocationFailed(last?.Message ?? "offline"));
     }
 
     private static double ReadDouble(JsonElement e, params string[] names)

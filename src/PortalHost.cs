@@ -41,23 +41,23 @@ internal sealed record PortalInfo(string Location, string Temperature, string Co
     public static PortalInfo Build(WeatherSnapshot? w, AppConfig cfg, RegionProfile region)
     {
         bool ok = w is { Ok: true };
-        string location = ok ? SceneClock.ShortPlace(w!.LocationName) : "Chưa xác định vị trí";
+        string location = ok ? SceneClock.ShortPlace(w!.LocationName) : S.NoLocation;
         string temp = ok ? w!.TemperatureText(cfg.WeatherUnits == "fahrenheit") : "—";
-        string cond = ok ? w!.ConditionVi : "chưa có dữ liệu";
-        string season = Seasons.NameVi(Seasons.Parse(cfg.EffectiveSeason)) + Seasons.NormalizeMode(cfg.Season) switch
+        string cond = ok ? w!.Condition : S.NoData;
+        string season = Seasons.Name(Seasons.Parse(cfg.EffectiveSeason)) + Seasons.NormalizeMode(cfg.Season) switch
         {
-            Seasons.Cycle => " (tự đổi)", Seasons.Real => " (thực tế)", _ => ""
+            Seasons.Cycle => S.SuffixCycle, Seasons.Real => S.SuffixReal, _ => ""
         };
-        string showing = NameOfWeather(cfg.EffectiveWeather, cond) + (cfg.WeatherPreview == WeatherCycle.Random ? " (ngẫu nhiên)" : "");
-        return new PortalInfo(location, temp, cond, region.NameVi, season, showing);
+        string showing = NameOfWeather(cfg.EffectiveWeather, cond) + (cfg.WeatherPreview == WeatherCycle.Random ? S.SuffixRandom : "");
+        return new PortalInfo(location, temp, cond, region.Name, season, showing);
     }
 
     public static string NameOfWeather(string id, string liveCondition) => id switch
     {
-        "sunny" => "Nắng đẹp", "cloudy" => "Mây trôi", "rain" => "Mưa rào", "storm" => "Giông bão",
-        "snow" => "Tuyết rơi", "night" => "Đêm sao", _ => "Thực tế (" + liveCondition + ")"
+        "sunny" or "cloudy" or "rain" or "storm" or "snow" or "night" => S.Weather(id),
+        _ => S.LiveWeatherOf(liveCondition)
     };
 
-    public string Line1 => $"Vị trí: {Location}  ·  {Temperature}  ·  {Condition}";
-    public string Line2 => $"Cảnh vật: {Region}  ·  {Season}  ·  Đang hiển thị: {Showing}";
+    public string Line1 => S.InfoLine1(Location, Temperature, Condition);
+    public string Line2 => S.InfoLine2(Region, Season, Showing);
 }

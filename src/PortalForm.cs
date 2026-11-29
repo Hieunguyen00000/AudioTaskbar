@@ -28,36 +28,37 @@ internal sealed class PortalForm : Form
     private readonly NumericUpDown _wcA = Num(0.5m, 1440m, 1, 1m, 66);
     private readonly NumericUpDown _wcB = Num(0.5m, 1440m, 1, 1m, 66);
     private readonly Label _wcDash = new() { Text = "–", AutoSize = true };
-    private readonly Label _wcUnit = new() { AutoSize = true, Text = "phút" };
+    private readonly Label _wcUnit = new() { AutoSize = true };
     private readonly ComboBox _season = Combo();
     private Label? _seasonMinLabel;
     private readonly NumericUpDown _seasonMin = Num((decimal)AppConfig.MinSeasonCycleMinutes, (decimal)AppConfig.MaxSeasonCycleMinutes, 1, 5m, 72);
     private readonly ComboBox _time = Combo();
-    private readonly CheckBox _train = Check("Bật");
-    private readonly CheckBox _plane = Check("Bật");
+    private readonly CheckBox _train = Check();
+    private readonly CheckBox _plane = Check();
     private readonly NumericUpDown _cycleMin = Num((decimal)AppConfig.MinDayCycleMinutes, (decimal)AppConfig.MaxDayCycleMinutes, 1, 5m, 72);
     private readonly NumericUpDown _trainMin = Num(0.25m, 240m, 2, 0.25m, 64);
     private readonly NumericUpDown _planeMin = Num((decimal)AppConfig.MinAirplaneCycleMinutes, (decimal)AppConfig.MaxAirplaneCycleMinutes, 2, 0.5m, 64);
-    private readonly CheckBox _traffic = Check("Xe, thuyền theo khu vực");
-    private readonly CheckBox _ambient = Check("Chim, đèn phố, đom đóm");
-    private readonly CheckBox _effects = Check("Mưa, tuyết, sấm chớp");
-    private readonly CheckBox _padding = Check("Hiện quanh icon ứng dụng");
+    private readonly CheckBox _traffic = Check();
+    private readonly CheckBox _ambient = Check();
+    private readonly CheckBox _effects = Check();
+    private readonly CheckBox _padding = Check();
     private readonly ComboBox _hotkey = Combo();
+    private readonly ComboBox _language = Combo();
     private readonly Label _hotkeyNote = new() { AutoSize = true };
-    private readonly CheckBox _autostart = Check("Khởi động cùng Windows");
-    private readonly CheckBox _autoUpdate = Check("Tự động kiểm tra và cập nhật khi mở app");
-    private readonly CheckBox _startMin = Check("Mở ẩn xuống khay (không hiện cửa sổ này)");
+    private readonly CheckBox _autostart = Check();
+    private readonly CheckBox _autoUpdate = Check();
+    private readonly CheckBox _startMin = Check();
     private readonly Label _updVersion = new() { AutoSize = true };
     private readonly Label _updStatus = new() { AutoSize = true, MaximumSize = new Size(400, 0) };
-    private readonly Button _updCheck = new DarkButton { Text = UpdateButtonText, AutoSize = true };
+    private readonly Button _updCheck = new DarkButton { AutoSize = true };
     private readonly ProgressBar _updBar = new() { Height = 8, Dock = DockStyle.Fill, Visible = false, Style = ProgressBarStyle.Continuous };
-    private readonly Button _save = new DarkButton { Text = SaveButtonText };
+    private readonly Button _save = new DarkButton();
     private readonly Label _dirty = new() { AutoSize = true };
     private readonly DarkSlider _master = new() { Width = 230 };
     private readonly Label _masterVal = new() { AutoSize = true, Width = 40 };
     private readonly Dictionary<string, (DarkSlider Slider, Label Value)> _fx = new();
-    private readonly CheckBox _autoMix = Check("Tự phối theo cảnh");
-    private readonly Button _remix = new DarkButton { Text = "Phối lại theo cảnh", AutoSize = true };
+    private readonly CheckBox _autoMix = Check();
+    private readonly Button _remix = new DarkButton { AutoSize = true };
     private Expander? _soundExp, _settingsExp;
     private FlowLayoutPanel? _stack;
     private bool _scrolling;
@@ -67,15 +68,17 @@ internal sealed class PortalForm : Form
     private readonly System.Windows.Forms.Timer _infoTimer = new() { Interval = 2000 };
 
     /// <summary>One button for check + update (the old separate "Cập nhật ngay" button is gone).</summary>
-    internal const string UpdateButtonText = "Kiểm tra & cập nhật";
-    internal const string SaveButtonText = "Lưu cấu hình";
-    internal const string SettingsTitle = "Cài đặt";
-    internal const string SoundTitle = "Âm thanh nền";
+    internal static string UpdateButtonText => S.ButtonUpdate;
+    internal static string SaveButtonText => S.ButtonSave;
+    internal static string SettingsTitle => S.SettingsTitle;
+    internal static string SoundTitle => S.SoundTitle;
 
-    internal static readonly (string Id, string Label)[] Regions = RegionCatalog.PickList().ToArray();
-    internal static readonly (string Id, string Label)[] Weathers = TrayMenuModel.Weathers.ToArray();
-    internal static readonly (string Id, string Label)[] Times = TrayMenuModel.Times.ToArray();
-    internal static readonly (string Id, string Label)[] Seasons = TrayMenuModel.Seasons.ToArray();
+    // v5.5: lists are built in the interface language each time (ids never change, so indices stay valid).
+    internal static (string Id, string Label)[] Regions => RegionCatalog.PickList().ToArray();
+    internal static (string Id, string Label)[] Weathers => TrayMenuModel.Weathers.ToArray();
+    internal static (string Id, string Label)[] Times => TrayMenuModel.Times.ToArray();
+    internal static (string Id, string Label)[] Seasons => TrayMenuModel.Seasons.ToArray();
+    internal static (string Id, string Native)[] Languages => Lang.All;
     private static readonly string[] Hotkeys = { "F8", "F9", "Ctrl+Alt+F8", "Ctrl+Shift+F8" };
 
     /// <summary>Asked when the panel is closed or the app exited with unsaved edits. Tests replace it.</summary>
@@ -88,6 +91,10 @@ internal sealed class PortalForm : Form
         s_palette = _p;
         PromptUnsaved = DefaultPrompt;
         Text = "Audio Taskbar";
+        // v5.5: the panel is built in the language of the host's config; a later change retranslates it in place (ApplyLanguage).
+        Lang.Set(host.Config.Language);
+        _shownLang = Lang.Current;
+        BindFieldTexts();
         // v5.4.2: no WinForms auto-scaling. The panel is built in 96-DPI units once, then ApplyScale sets every font (in
         // pixels), margin and size for the monitor's real DPI and Relayout sizes the columns from the measured text. The same
         // path runs again when the window moves to a monitor with another scale (PerMonitorV2), and in the DPI tests.
@@ -118,9 +125,11 @@ internal sealed class PortalForm : Form
         stack.Controls.Add(BuildSeasonCard());
         stack.Controls.Add(BuildSceneryCard());
         _soundExp = new Expander(_p, SoundTitle, BuildSoundCard(), expanded: false) { Margin = new Padding(0, 0, 0, 10) };
+        Bind(_soundExp.Controls[0], () => S.SoundTitle);
         _soundExp.Toggled += RefitSoon;
         stack.Controls.Add(_soundExp);
         _settingsExp = new Expander(_p, SettingsTitle, BuildSettingsBody(), expanded: false) { Margin = new Padding(0, 0, 0, 10) };
+        Bind(_settingsExp.Controls[0], () => S.SettingsTitle);
         _settingsExp.Toggled += RefitSoon;
         stack.Controls.Add(_settingsExp);
         stack.Controls.Add(BuildFooter());
@@ -184,6 +193,10 @@ internal sealed class PortalForm : Form
     internal ComboBox TimeBox => _time;
     internal CheckBox EffectsBox => _effects;
     internal NumericUpDown SeasonMinutesBox => _seasonMin;
+    internal ComboBox LanguageBox => _language;
+    internal ComboBox HotkeyBox => _hotkey;
+    /// <summary>The language the panel's texts are in right now.</summary>
+    internal string ShownLanguage => _shownLang;
     internal CheckBox AutoMixBox => _autoMix;
     internal Button RemixButton => _remix;
     /// <summary>The "Âm thanh nền" section (header and body), for previews.</summary>
@@ -216,7 +229,7 @@ internal sealed class PortalForm : Form
         {
             if (p.GetType().Name == "Card")
             {
-                var t = p.Controls.OfType<TableLayoutPanel>().First().Controls.OfType<Label>().FirstOrDefault(l => CardTitles.Contains(l.Text) || l.Text is "Hệ thống" or "Cập nhật")?.Text;
+                var t = p.Controls.OfType<TableLayoutPanel>().First().Controls.OfType<Label>().FirstOrDefault(l => CardTitles.Contains(l.Text) || l.Text == S.SystemTitle || l.Text == S.UpdateTitle)?.Text;
                 if (t is not null) return t;
             }
             if (p is Expander e) return e.Controls.OfType<Control>().First().Text;
@@ -299,7 +312,9 @@ internal sealed class PortalForm : Form
                 if (c is not Form) { c.Margin = ScalePad(l.Margin); c.Padding = ScalePad(l.Padding); }
                 // K before Font: the font change clears the control's cached preferred size, which depends on K too.
                 if (c is IScaled sc) sc.K = _scale;
-                c.Font = new Font(l.FontFamily, l.FontPt * 96f / 72f * _scale, l.FontStyle, GraphicsUnit.Pixel);
+                // v5.5: Japanese / Chinese swap Segoe UI for Yu Gothic UI / Microsoft YaHei UI (UiFonts); sizes are unchanged.
+                var (family, style) = UiFonts.For(l.FontFamily, l.FontStyle);
+                c.Font = new Font(family, l.FontPt * 96f / 72f * _scale, style, GraphicsUnit.Pixel);
                 c.MinimumSize = ScaleSize(l.Min);
                 c.MaximumSize = ScaleSize(l.Max);
                 if (l.Size is { } sz) c.Size = ScaleSize(sz);
@@ -380,9 +395,9 @@ internal sealed class PortalForm : Form
 
             // Texts that change while the panel is open get the width of their longest form, so nothing moves or clips later.
             FixWidth(_masterVal, "100%");
-            foreach (var (_, pair) in _fx) FixWidth(pair.Value, "100% · tự phối");
-            FixWidth(_dirty, "● Chưa lưu", "✓ Đã lưu");
-            FixWidth(_hotkeyNote, "✓ đang dùng", "⚠ bị app khác chiếm");
+            foreach (var (_, pair) in _fx) FixWidth(pair.Value, "100%" + AutoSuffix);
+            FixWidth(_dirty, S.Unsaved, S.Saved);
+            FixWidth(_hotkeyNote, S.HotkeyActive, S.HotkeyTaken);
             foreach (var c in Descendants(this, includeCollapsed: true))
             {
                 if (c is Label lab && !_reserve.ContainsKey(lab)) EnsureRoom(lab);
@@ -456,8 +471,9 @@ internal sealed class PortalForm : Form
 
     private static readonly TextFormatFlags RawText = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
 
-    /// <summary>Taller than any line: Vietnamese stacks two marks on a capital (Ế, Ộ, Ẳ) and hangs one below (ệ, ạ).</summary>
-    private const string TallSample = "ẾỘẲ gỵệ";
+    /// <summary>Taller than any line: Vietnamese stacks two marks on a capital (Ế, Ộ, Ẳ) and hangs one below (ệ, ạ);
+    /// v5.5: CJK ideographs and kana sit on a taller em box in Yu Gothic UI / Microsoft YaHei UI.</summary>
+    private static string TallSample => Lang.Current is Lang.Ja or Lang.Zh ? "ẾỘẲ gỵệ 漢あ语" : "ẾỘẲ gỵệ";
 
     /// <summary>
     /// v5.4.3: every one-line label is wider than its text by a few pixels and taller than the tallest Vietnamese line, whatever
@@ -690,7 +706,7 @@ internal sealed class PortalForm : Form
     private PictureBox? _headerIcon;
     private FlowLayoutPanel? _headerTitle;
 
-    private Card NewCard(string title, out TableLayoutPanel grid, bool showTitle = true, int width = CardWidth)
+    private Card NewCard(Func<string> title, out TableLayoutPanel grid, bool showTitle = true, int width = CardWidth)
     {
         // Fixed width: an AutoSize panel would otherwise shrink to its padding around the Dock=Top grid.
         var card = new Card(_p) { Width = width, MinimumSize = new Size(width, 0), MaximumSize = new Size(width, 0), Margin = new Padding(0, 0, 0, 10) };
@@ -699,7 +715,7 @@ internal sealed class PortalForm : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         if (showTitle)
         {
-            var head = new Label { Text = title, AutoSize = true, UseMnemonic = false, Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = _p.Accent, Margin = new Padding(0, 0, 0, 8) };
+            var head = Bind(new Label { AutoSize = true, UseMnemonic = false, Font = new Font("Segoe UI Semibold", 10.5f), ForeColor = _p.Accent, Margin = new Padding(0, 0, 0, 8) }, title);
             grid.Controls.Add(head, 0, 0); grid.SetColumnSpan(head, 2);
         }
         card.Controls.Add(grid);
@@ -713,10 +729,10 @@ internal sealed class PortalForm : Form
         return card;
     }
 
-    private Label Row(TableLayoutPanel g, string label, Control c)
+    private Label Row(TableLayoutPanel g, Func<string> label, Control c)
     {
         int r = g.RowCount++;
-        var l = new Label { Text = label, AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) };
+        var l = Bind(new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, 6, 0) }, label);
         _rowLabels.Add(l);
         c.Anchor = c is ComboBox ? AnchorStyles.Left | AnchorStyles.Right : AnchorStyles.Left;
         c.Margin = new Padding(0, 3, 0, 3);
@@ -726,13 +742,13 @@ internal sealed class PortalForm : Form
     }
 
     /// <summary>Numeric input + unit: every number box has the same width and left edge, so the units line up too.</summary>
-    private Label NumRow(TableLayoutPanel g, string label, NumericUpDown n, string unit)
+    private Label NumRow(TableLayoutPanel g, Func<string> label, NumericUpDown n, Func<string> unit)
         => Row(g, label, Flow(Framed(n, NumWidth), Unit(unit)));
 
-    private Label Unit(string text) => new() { Text = text, AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Margin = new Padding(8, 6, 0, 0) };
+    private Label Unit(Func<string> text) => Bind(new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Margin = new Padding(8, 6, 0, 0) }, text);
 
     /// <summary>One line: label | [x] Bật | number box | unit. The check box has a fixed width so both rows (train, airplane) line up.</summary>
-    private Label ToggleRow(TableLayoutPanel g, string label, CheckBox c, NumericUpDown n, string unit)
+    private Label ToggleRow(TableLayoutPanel g, Func<string> label, CheckBox c, NumericUpDown n, Func<string> unit)
     {
         c.AutoSize = false;
         c.Size = new Size(ToggleWidth, 24);
@@ -742,7 +758,7 @@ internal sealed class PortalForm : Form
 
     private const int ToggleWidth = 62;
 
-    private Label CheckRow(TableLayoutPanel g, string label, CheckBox c) => Row(g, label, c);
+    private Label CheckRow(TableLayoutPanel g, Func<string> label, CheckBox c) => Row(g, label, c);
 
     private const int NumWidth = 86;
 
@@ -761,85 +777,84 @@ internal sealed class PortalForm : Form
         return f;
     }
 
-    private Label Hint(string text)
+    private Label Hint(Func<string> text)
     {
-        var l = new Label { Text = text, AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, MaximumSize = new Size(CardWidth - 40, 0) };
+        var l = Bind(new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, MaximumSize = new Size(CardWidth - 40, 0) }, text);
         _wrapLabels.Add(l);
         return l;
     }
 
-    internal const string InfoTitle = "Thông tin cảnh vật & vị trí";
-    internal const string WeatherTitle = "Thời tiết";
-    internal const string SeasonTitle = "Mùa";
-    internal const string SceneryTitle = "Khung cảnh";
-    internal static readonly string[] CardTitles = { InfoTitle, WeatherTitle, SeasonTitle, SceneryTitle };
+    internal static string InfoTitle => S.InfoTitle;
+    internal static string WeatherTitle => S.WeatherTitle;
+    internal static string SeasonTitle => S.SeasonTitle;
+    internal static string SceneryTitle => S.SceneryTitle;
+    internal static string[] CardTitles => new[] { InfoTitle, WeatherTitle, SeasonTitle, SceneryTitle };
 
     private Control BuildInfoCard()
     {
-        var card = NewCard(InfoTitle, out var g);
+        var card = NewCard(() => S.InfoTitle, out var g);
         g.RowCount = 1;
         foreach (var r in Regions) _region.Items.Add(r.Label);
         int w = CardWidth - 24 - LabelColumn - 6;
         foreach (var l in new[] { _infoPlace, _infoNow }) { l.Width = w; l.ForeColor = _p.Text; }
-        Row(g, "Vị trí", _infoPlace);
-        Row(g, "Thời tiết thực", _infoNow);
-        Row(g, "Khu vực", _region);
+        Row(g, () => S.RowLocation, _infoPlace);
+        Row(g, () => S.RowLiveWeather, _infoNow);
+        Row(g, () => S.RowRegion, _region);
         return card;
     }
 
     private Control BuildWeatherCard()
     {
-        var card = NewCard(WeatherTitle, out var g);
+        var card = NewCard(() => S.WeatherTitle, out var g);
         g.RowCount = 1;
         foreach (var w in Weathers) _weather.Items.Add(w.Label);
-        Row(g, "Thời tiết", _weather);
+        Row(g, () => S.RowWeather, _weather);
         // v5.4.2: the change interval only shows with "Ngẫu nhiên" (the separate "Tự đổi thời tiết" setting is gone).
         _wcDash.ForeColor = _p.Sub; _wcDash.UseMnemonic = false; _wcDash.Margin = new Padding(6, 6, 6, 0);
         _wcUnit.ForeColor = _p.Sub; _wcUnit.UseMnemonic = false; _wcUnit.Margin = new Padding(8, 6, 0, 0);
-        _wcLabel = Row(g, "Đổi sau mỗi", Flow(Framed(_wcA, NumWidth), _wcDash, Framed(_wcB, NumWidth), _wcUnit));
-        CheckRow(g, "Hiệu ứng thời tiết", _effects);
+        _wcLabel = Row(g, () => S.RowChangeEvery, Flow(Framed(_wcA, NumWidth), _wcDash, Framed(_wcB, NumWidth), _wcUnit));
+        CheckRow(g, () => S.RowWeatherEffects, _effects);
         return card;
     }
 
     private Control BuildSeasonCard()
     {
-        var card = NewCard(SeasonTitle, out var g);
+        var card = NewCard(() => S.SeasonTitle, out var g);
         g.RowCount = 1;
         foreach (var s in Seasons) _season.Items.Add(s.Label);
-        Row(g, "Mùa", _season);
+        Row(g, () => S.RowSeason, _season);
         // v5.4.2: "Tự đổi mùa" and "Thực tế" are entries of the list; the duration only shows with "Tự đổi mùa".
-        _seasonMinLabel = NumRow(g, "Mỗi mùa kéo dài", _seasonMin, "phút");
+        _seasonMinLabel = NumRow(g, () => S.RowSeasonLength, _seasonMin, () => S.UnitMinutes);
         return card;
     }
 
     private Control BuildSceneryCard()
     {
-        var card = NewCard(SceneryTitle, out var g);
+        var card = NewCard(() => S.SceneryTitle, out var g);
         g.RowCount = 1;
         foreach (var t in Times) _time.Items.Add(t.Label);
-        Row(g, "Ngày & đêm", _time);
-        NumRow(g, "Độ dài chu kỳ", _cycleMin, "phút / ngày");
-        ToggleRow(g, "Tàu hỏa", _train, _trainMin, "phút / vòng");
-        ToggleRow(g, "Máy bay", _plane, _planeMin, "phút / vòng");
-        CheckRow(g, "Phương tiện", _traffic);
-        CheckRow(g, "Chi tiết nền", _ambient);
-        CheckRow(g, "Vùng đệm xám", _padding);
+        Row(g, () => S.RowDayNight, _time);
+        NumRow(g, () => S.RowCycleLength, _cycleMin, () => S.UnitMinPerDay);
+        ToggleRow(g, () => S.RowTrain, _train, _trainMin, () => S.UnitMinPerRun);
+        ToggleRow(g, () => S.RowPlane, _plane, _planeMin, () => S.UnitMinPerRun);
+        CheckRow(g, () => S.RowVehicles, _traffic);
+        CheckRow(g, () => S.RowBackground, _ambient);
+        CheckRow(g, () => S.RowPadding, _padding);
         return card;
     }
 
     /// <summary>Marks an effect whose volume follows the scene (the automatic mix): "55% · tự phối".</summary>
-    internal const string AutoSuffix = " · tự phối";
+    internal static string AutoSuffix => S.AutoSuffix;
 
     /// <summary>Free space kept to the right of the value labels ("55% · tự phối"), so they never touch the card edge.</summary>
     private const int ValueRightGap = 10;
 
     private Control BuildSoundCard()
     {
-        var card = NewCard(SoundTitle, out var g, showTitle: false);
+        var card = NewCard(() => S.SoundTitle, out var g, showTitle: false);
         g.RowCount = 1;
-        Full(g, Hint("Âm lượng tổng mặc định là 0 (im lặng) và chỉ bạn chỉnh. Khi bật Tự phối theo cảnh, từng hiệu ứng tự đặt " +
-                     "mức chuẩn theo khu vực, thời tiết, mùa và giờ trong ngày; kéo một thanh thì hiệu ứng đó giữ mức bạn chọn."));
-        Row(g, "Âm lượng tổng", Flow(_master, _masterVal));
+        Full(g, Hint(() => S.SoundHint));
+        Row(g, () => S.RowMasterVolume, Flow(_master, _masterVal));
         _masterVal.ForeColor = _p.Text; _masterVal.Margin = new Padding(6, 3, ValueRightGap, 3);
         _master.Anchor = _masterVal.Anchor = AnchorStyles.None;
         StyleButton(_remix, primary: false);
@@ -848,14 +863,15 @@ internal sealed class PortalForm : Form
         _remix.Margin = new Padding(12, 3, 0, 3);
         _autoMix.Margin = new Padding(0, 3, 0, 3);
         _autoMix.Anchor = _remix.Anchor = AnchorStyles.None;      // centred on the line of the row
-        Row(g, "Phối âm", Flow(_autoMix, _remix));
-        foreach (var (id, name) in SoundEffects.All)
+        Row(g, () => S.RowMix, Flow(_autoMix, _remix));
+        foreach (var (id, _) in SoundEffects.All)
         {
             var slider = new DarkSlider { Width = 230 };
             var val = new Label { AutoSize = true, UseMnemonic = false, ForeColor = _p.Sub, Margin = new Padding(6, 3, ValueRightGap, 3) };
             slider.Anchor = val.Anchor = AnchorStyles.None;            // slider and value share the row's centre line
             _fx[id] = (slider, val);
-            Row(g, name, Flow(slider, val));
+            string sid = id;
+            Row(g, () => SoundEffects.Name(sid), Flow(slider, val));
         }
         return card;
     }
@@ -870,13 +886,17 @@ internal sealed class PortalForm : Form
 
     private Control BuildSystemCard()
     {
-        var card = NewCard("Hệ thống", out var g);
+        var card = NewCard(() => S.SystemTitle, out var g);
         g.RowCount = 1;
         foreach (var h in Hotkeys) _hotkey.Items.Add(h);
         _hotkey.Width = 150;
         _hotkey.Margin = Padding.Empty;
         _hotkeyNote.Margin = new Padding(10, 5, 0, 0);
-        Row(g, "Phím tắt bật/tắt", Flow(_hotkey, _hotkeyNote));
+        Row(g, () => S.RowHotkey, Flow(_hotkey, _hotkeyNote));
+        // v5.5: interface language, each choice named in its own language.
+        foreach (var (_, native) in Languages) _language.Items.Add(native);
+        _language.Width = 150;
+        Row(g, () => S.RowLanguage, _language);
         Full(g, _autostart);
         // v5.3: wallpaper blocking / behind-icon blending is always on — no user toggle.
         // Store edition: GitHub auto-update does not apply (updates come from Microsoft Store).
@@ -888,7 +908,7 @@ internal sealed class PortalForm : Form
 
     private Control BuildUpdateCard()
     {
-        var card = NewCard("Cập nhật", out var g);
+        var card = NewCard(() => S.UpdateTitle, out var g);
         g.RowCount = 1;
         _updVersion.ForeColor = _p.Text;
         _updStatus.ForeColor = _p.Sub;
@@ -911,8 +931,8 @@ internal sealed class PortalForm : Form
     // v5.4: the footer is Đóng (left), Kết thúc (middle) and the primary Lưu cấu hình (right). F8 still toggles the effects.
     private const int FooterHeight = 36;
     private const int FooterGap = 8;
-    private readonly Button _close = new DarkButton { Text = "Đóng (Ẩn xuống khay)" };
-    private readonly Button _exit = new DarkButton { Text = "Kết thúc (Thoát)" };
+    private readonly Button _close = new DarkButton();
+    private readonly Button _exit = new DarkButton();
     private TableLayoutPanel? _footer;
 
     private Control BuildFooter()
@@ -1055,7 +1075,85 @@ internal sealed class PortalForm : Form
         => new() { BorderStyle = BorderStyle.None, Minimum = min, Maximum = max, DecimalPlaces = decimals, Increment = step, Width = width, TextAlign = HorizontalAlignment.Right };
 
     private static ComboBox Combo() => new DarkCombo { Width = 260 };
-    private static CheckBox Check(string text) => new DarkCheck { Text = text, AutoSize = true };
+    private static CheckBox Check() => new DarkCheck { AutoSize = true };
+
+    #endregion
+
+    #region language (v5.5)
+
+    /// <summary>Every fixed text of the panel and where it comes from, so a language change can set them all again.</summary>
+    private readonly List<(Control Control, Func<string> Text)> _bound = new();
+    private string _shownLang = Lang.Vi;
+    private bool _inLanguagePick;
+
+    private T Bind<T>(T c, Func<string> text) where T : Control
+    {
+        _bound.Add((c, text));
+        c.Text = text();
+        return c;
+    }
+
+    /// <summary>Texts of the controls created as fields (before the cards that hold them are built).</summary>
+    private void BindFieldTexts()
+    {
+        Bind(_wcUnit, () => S.UnitMinutes);
+        Bind(_train, () => S.CheckOn);
+        Bind(_plane, () => S.CheckOn);
+        Bind(_traffic, () => S.CheckVehicles);
+        Bind(_ambient, () => S.CheckAmbient);
+        Bind(_effects, () => S.CheckWeatherEffects);
+        Bind(_padding, () => S.CheckPadding);
+        Bind(_autostart, () => S.CheckAutostart);
+        Bind(_autoUpdate, () => S.CheckAutoUpdate);
+        Bind(_startMin, () => S.CheckStartMinimized);
+        Bind(_autoMix, () => S.CheckAutoMix);
+        Bind(_remix, () => S.ButtonRemix);
+        Bind(_updCheck, () => S.ButtonUpdate);
+        Bind(_save, () => S.ButtonSave);
+        Bind(_close, () => S.ButtonClose);
+        Bind(_exit, () => S.ButtonExit);
+    }
+
+    /// <summary>
+    /// v5.5: switch the open panel to the host's language without closing it. Every bound text and every list is set
+    /// again (selections are kept: lists are matched by id), fonts follow the language (UiFonts), and the layout is
+    /// measured from scratch at the current scale exactly as after a monitor change, so the no-clip guarantees of
+    /// v5.4.3 hold for the new texts too. Expanded sections stay as they are.
+    /// </summary>
+    internal void ApplyLanguage()
+    {
+        if (IsDisposed) return;
+        Lang.Set(_host.Config.Language);
+        if (_shownLang == Lang.Current) return;
+        _shownLang = Lang.Current;
+        bool was = _syncing;
+        _syncing = true;
+        SuspendLayout();
+        try
+        {
+            foreach (var (c, text) in _bound) c.Text = text();
+            Refill(_region, Regions.Select(r => r.Label));
+            Refill(_weather, Weathers.Select(w => w.Label));
+            Refill(_season, Seasons.Select(s => s.Label));
+            Refill(_time, Times.Select(t => t.Label));
+        }
+        finally { ResumeLayout(false); _syncing = was; }
+        ApplyScale(_scale);
+        SyncFromHostCore();
+        if (Visible) FitToScreen(reposition: false);
+        Invalidate(true);
+    }
+
+    private static void Refill(ComboBox cb, IEnumerable<string> labels)
+    {
+        cb.BeginUpdate();
+        try
+        {
+            cb.Items.Clear();
+            foreach (var l in labels) cb.Items.Add(l);
+        }
+        finally { cb.EndUpdate(); }
+    }
 
     #endregion
 
@@ -1123,11 +1221,23 @@ internal sealed class PortalForm : Form
             if (_syncing || _hotkey.SelectedItem is not string hk) return;
             _host.Mutate(c => c.Hotkey = hk, hotkey: true);
         };
+        _language.SelectedIndexChanged += (_, _) =>
+        {
+            if (_syncing || _language.SelectedIndex < 0) return;
+            var id = Languages[_language.SelectedIndex].Id;
+            if (Lang.Normalize(_host.Config.Language) == id) return;
+            _inLanguagePick = true;
+            try { _host.Mutate(c => c.Language = id); }
+            finally { _inLanguagePick = false; }
+            // Retranslate once the drop-down's own event is over: fonts and item heights of every list change.
+            if (IsHandleCreated) { try { BeginInvoke(new Action(SyncFromHost)); } catch { } }
+            else SyncFromHost();
+        };
         _autostart.CheckedChanged += (_, _) =>
         {
             if (_syncing) return;
             try { AutoStart.Set(_autostart.Checked, Application.ExecutablePath); }
-            catch (Exception ex) { MessageBox.Show(this, "Không ghi được khóa khởi động: " + ex.Message, "Audio Taskbar"); }
+            catch (Exception ex) { MessageBox.Show(this, S.AutostartFailed(ex.Message), "Audio Taskbar"); }
             SyncFromHost();
         };
         _autoUpdate.CheckedChanged += (_, _) => Apply(c => c.AutoUpdateEnabled = _autoUpdate.Checked);
@@ -1165,6 +1275,8 @@ internal sealed class PortalForm : Form
     internal void SyncFromHost()
     {
         if (IsDisposed) return;
+        // v5.5: a language change (picked here, by Discard, or by a reloaded config) retranslates the panel first.
+        if (!_inLanguagePick && Lang.Normalize(_host.Config.Language) != _shownLang) ApplyLanguage();
         SyncFromHostCore();
         RefitIfNeeded();
     }
@@ -1176,7 +1288,7 @@ internal sealed class PortalForm : Form
         {
             var c = _host.Config;
             bool on = _host.EffectOn;
-            _status.Text = "● " + _host.StatusText + "  ·  " + _host.HotkeyDisplay + " bật/tắt";
+            _status.Text = S.StatusLine(_host.StatusText, _host.HotkeyDisplay);
             _status.ForeColor = !on ? _p.Sub : _host.Fused ? _p.Ok : _p.Warn;
             UpdateInfo();
             SetIndex(_region, IndexOf(Regions, c.RegionMode));
@@ -1207,7 +1319,8 @@ internal sealed class PortalForm : Form
 
             if (!_hotkey.Items.Contains(c.Hotkey)) _hotkey.Items.Add(c.Hotkey);
             _hotkey.SelectedItem = c.Hotkey;
-            _hotkeyNote.Text = _host.HotkeyOk ? "✓ đang dùng" : "⚠ bị app khác chiếm";
+            _hotkeyNote.Text = _host.HotkeyOk ? S.HotkeyActive : S.HotkeyTaken;
+            SetIndex(_language, Math.Max(0, Lang.Index(c.Language)));
             _hotkeyNote.ForeColor = _host.HotkeyOk ? _p.Ok : _p.Danger;
 
             _autostart.Checked = AutoStart.IsEnabled();
@@ -1215,17 +1328,17 @@ internal sealed class PortalForm : Form
             _startMin.Checked = c.StartMinimized;
 
             bool unsaved = _host.HasUnsavedChanges;
-            _dirty.Text = unsaved ? "● Chưa lưu" : "✓ Đã lưu";
+            _dirty.Text = unsaved ? S.Unsaved : S.Saved;
             _dirty.ForeColor = unsaved ? _p.Warn : _p.Sub;
             _save.Enabled = unsaved;
             _save.BackColor = unsaved ? _p.Accent : _p.Card;
             _save.ForeColor = unsaved ? Color.White : _p.Sub;
             _save.FlatAppearance.BorderColor = unsaved ? _p.Accent : _p.Border;
 
-            _updVersion.Text = "Phiên bản hiện tại: v" + AutoUpdater.AppVersion();
+            _updVersion.Text = S.CurrentVersion(AutoUpdater.AppVersion());
             if (StoreEdition.UsesStoreUpdates)
             {
-                _updStatus.Text = StoreEdition.StoreUpdateMessage + ". Windows sẽ cài bản mới khi có trên Store.";
+                _updStatus.Text = StoreEdition.StoreUpdateMessage + ". " + S.StoreWillInstall;
                 _updStatus.ForeColor = _p.Ok;
                 _updCheck.Visible = false;
                 _updBar.Visible = false;
@@ -1234,7 +1347,7 @@ internal sealed class PortalForm : Form
             var last = _host.LastUpdateResult;
             _updStatus.Text = _host.UpdateBusy || _host.UpdateStage.Length > 0 && last is null
                 ? _host.UpdateStage
-                : last is null ? "Chưa kiểm tra." : (_host.UpdateStage.Length > 0 ? _host.UpdateStage : last.Message) + "  (" + last.CheckedAt.ToString("HH:mm") + ")";
+                : last is null ? S.NotChecked : (_host.UpdateStage.Length > 0 ? _host.UpdateStage : last.Message) + "  (" + last.CheckedAt.ToString("HH:mm") + ")";
             _updStatus.ForeColor = last?.Status switch
             {
                 UpdateStatus.UpToDate => _p.Ok,
@@ -1308,9 +1421,7 @@ internal sealed class PortalForm : Form
 
     private UnsavedChoice DefaultPrompt()
     {
-        var r = MessageBox.Show(this,
-            "Bạn có thay đổi chưa lưu.\n\n• Có — lưu vào cấu hình\n• Không — bỏ thay đổi (trở về cấu hình đã lưu)\n• Hủy — tiếp tục chỉnh sửa",
-            "Audio Taskbar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        var r = MessageBox.Show(this, S.UnsavedPrompt, "Audio Taskbar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
         return r switch { DialogResult.Yes => UnsavedChoice.Save, DialogResult.No => UnsavedChoice.Discard, _ => UnsavedChoice.Cancel };
     }
 

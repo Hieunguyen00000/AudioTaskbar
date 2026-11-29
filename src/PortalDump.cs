@@ -20,7 +20,7 @@ internal static class PortalDump
         public AppConfig Config { get; }
         public bool EffectOn => true;
         public bool Fused => true;
-        public string StatusText => "Đang chạy";
+        public string StatusText => S.StatusOn;
         public string HotkeyDisplay => "F8";
         public bool HotkeyOk => true;
         public UpdateCheckResult? LastUpdateResult => null;
@@ -114,7 +114,7 @@ internal static class PortalDump
         string stem = Path.ChangeExtension(png, null) + tag;
         log.Add($"[{tag}] DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} client={f.ClientSize} scrolling={f.Scrolling} contentWidthNeeded={f.ContentWidthNeeded} card={f.CardWidthPx} labelCol={f.LabelColumnPx} vscrollVisible={f.DarkScrollBarVisible} scrollY={f.ScrollY} scrollMax={f.ScrollMaximum}");
         Save(f, stem + ".png");
-        var sound = f.AllControls().FirstOrDefault(c => c.GetType().Name == "Expander" && c.Controls.Count > 0 && c.Controls[0].Text == "Âm thanh nền");
+        var sound = f.AllControls().FirstOrDefault(c => c.GetType().Name == "Expander" && c.Controls.Count > 0 && c.Controls[0].Text == PortalForm.SoundTitle);
         if (f.Scrolling && sound is not null)
         {
             f.ScrollContentTo(0);

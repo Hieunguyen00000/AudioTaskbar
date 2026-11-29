@@ -81,8 +81,7 @@ internal static class Program
             try
             {
                 MessageBox.Show(
-                    "Audio Taskbar gặp lỗi và đã dừng.\n\n" + ex.Message +
-                    "\n\nXem log: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
+                    S.CrashMessage(ex.Message),
                     "Audio Taskbar",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }

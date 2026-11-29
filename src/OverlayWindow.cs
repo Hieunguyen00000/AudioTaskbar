@@ -651,7 +651,7 @@ internal sealed class OverlayWindow : Form
         if (slot.Width < 40 || slot.Height < 16) return;
         var w = ctx.Weather!;
         string temp = w.Ok ? w.TemperatureText(ctx.Cfg.WeatherUnits == "fahrenheit") : "—";
-        string cond = w.Ok ? w.ConditionVi : (string.IsNullOrEmpty(w.Error) ? "…" : "Offline");
+        string cond = w.Ok ? w.Condition : (string.IsNullOrEmpty(w.Error) ? "…" : "Offline");
         string line = temp + "  " + cond;
 
         using var font = new Font("Segoe UI Semibold", Math.Clamp(Height * 0.36f, 8.5f, 11.5f), FontStyle.Regular, GraphicsUnit.Point);

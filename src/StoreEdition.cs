@@ -13,7 +13,7 @@ namespace AudioTaskbar;
 internal static class StoreEdition
 {
     public const string StartupTaskId = "AudioTaskbarStartup";
-    public const string StoreUpdateMessage = "Cập nhật tự động qua Microsoft Store";
+    public static string StoreUpdateMessage => S.StoreUpdates;
 
     /// <summary>Compile-time Store binary, or a process that has MSIX package identity.</summary>
     public static bool IsStorePackage
@@ -128,8 +128,7 @@ internal static class StoreEdition
                     return;
                 case Windows.ApplicationModel.StartupTaskState.DisabledByUser:
                     throw new InvalidOperationException(
-                        "Windows đã tắt 'Khởi động cùng Windows' cho Audio Taskbar. " +
-                        "Hãy bật lại trong Cài đặt → Ứng dụng → Khởi động (hoặc Trình quản lý tác vụ → Khởi động) rồi thử lần nữa.");
+                        S.StoreStartupDisabled);
                 default:
                 {
                     var state = task.RequestEnableAsync().AsTask().GetAwaiter().GetResult();
@@ -137,7 +136,7 @@ internal static class StoreEdition
                         and not Windows.ApplicationModel.StartupTaskState.EnabledByPolicy)
                     {
                         throw new InvalidOperationException(
-                            "Không bật được khởi động cùng Windows (trạng thái: " + state + ").");
+                            S.StoreStartupFailed(state.ToString()));
                     }
                     break;
                 }

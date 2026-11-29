@@ -11,7 +11,7 @@ namespace AudioTaskbar.Tests;
 /// padding and border, and compare with the room the control really has; they also look at the pixels the control draws.
 /// </summary>
 [Collection("Statics")]
-public class PortalTextFitTests
+public partial class PortalTextFitTests
 {
     public static IEnumerable<object[]> Scales() =>
         new[] { 1f, 1.1f, 1.25f, 1.33f, 1.5f, 1.75f, 2f, 2.5f }.Select(s => new object[] { s });
@@ -27,7 +27,8 @@ public class PortalTextFitTests
     /// <summary>A scene mix is on and one effect was set by hand, so the "Phối lại theo cảnh" button is enabled and the other 10 rows end in "· tự phối".</summary>
     private static AppConfig MixedConfig(bool handSet)
     {
-        var cfg = new AppConfig { Season = "cycle", WeatherPreview = "random", SoundAutoMix = true };
+        // v5.5: the panel is built in the language of its config; the language tests run these checks inside a Lang.Use scope.
+        var cfg = new AppConfig { Season = "cycle", WeatherPreview = "random", SoundAutoMix = true, Language = Lang.Current };
         if (handSet) SoundMix.SetManual(cfg, SoundEffects.Ids.First(), 40);
         return cfg;
     }

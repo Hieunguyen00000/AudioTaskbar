@@ -10,7 +10,7 @@ internal static class TrayMenuModel
     public const string Open = "open", Scene = "scene", Time = "time", Season = "season", Region = "region", Preview = "preview",
         Refresh = "refresh", Reload = "reload", Update = "update", Exit = "exit", Sep = "-";
 
-    public const string UpdateText = "Kiểm tra & cập nhật";
+    public static string UpdateText => S.ButtonUpdate;
 
     public sealed record Entry(string Id, string Text);
 
@@ -18,42 +18,34 @@ internal static class TrayMenuModel
     {
         var list = new List<Entry>
         {
-            new(Open, "Mở bảng điều khiển"),
+            new(Open, S.TrayOpen),
             new(Sep, ""),
-            new(Scene, "Hoạt ảnh"),
-            new(Time, "Ngày & đêm (mặt trời / mặt trăng)"),
-            new(Season, "Mùa"),
-            new(Region, "Khu vực & Cảnh vật"),
-            new(Preview, "Xem trước thời tiết"),
-            new(Refresh, "Làm mới thời tiết & vị trí"),
+            new(Scene, S.TrayScene),
+            new(Time, S.TrayTime),
+            new(Season, S.TraySeason),
+            new(Region, S.TrayRegion),
+            new(Preview, S.TrayPreview),
+            new(Refresh, S.TrayRefresh),
             new(Sep, ""),
-            new(Reload, "Tải lại cấu hình"),
+            new(Reload, S.TrayReload),
         };
         // Microsoft Store builds are updated by the Store, never from GitHub.
         if (!storeUpdates) list.Add(new Entry(Update, UpdateText));
         list.Add(new Entry(Sep, ""));
-        list.Add(new Entry(Exit, "Kết thúc (Thoát)"));
+        list.Add(new Entry(Exit, S.ButtonExit));
         return list;
     }
 
-    public static IReadOnlyList<(string Id, string Label)> Seasons => new[]
-    {
-        // v5.4.2: the two automatic modes live in the same list (the separate "Tự đổi mùa" check box is gone).
-        (AudioTaskbar.Seasons.Real, "Thực tế"), (AudioTaskbar.Seasons.Cycle, "Tự đổi mùa"),
-        ("spring", "Mùa xuân"), ("summer", "Mùa hè"), ("autumn", "Mùa thu"), ("winter", "Mùa đông")
-    };
+    // v5.4.2: the two automatic season modes live in the same list (the separate "Tự đổi mùa" check box is gone).
+    public static readonly string[] SeasonIds = { AudioTaskbar.Seasons.Real, AudioTaskbar.Seasons.Cycle, "spring", "summer", "autumn", "winter" };
+    // v5.4.2: "Ngẫu nhiên" replaces the separate "Tự đổi thời tiết" setting.
+    public static readonly string[] WeatherIds = { "live", WeatherCycle.Random, "sunny", "cloudy", "rain", "storm", "snow", "night" };
+    public static readonly string[] TimeIds = { "cycle", "real", "day", "night" };
 
-    public static IReadOnlyList<(string Id, string Label)> Weathers => new[]
-    {
-        // v5.4.2: "Ngẫu nhiên" replaces the separate "Tự đổi thời tiết" setting.
-        ("live", "Thực tế"), (WeatherCycle.Random, "Ngẫu nhiên"), ("sunny", "Nắng đẹp"), ("cloudy", "Mây trôi"), ("rain", "Mưa rào"),
-        ("storm", "Giông bão"), ("snow", "Tuyết rơi"), ("night", "Đêm sao")
-    };
+    /// <summary>v5.5: labels are in the interface language at the time of the call.</summary>
+    public static IReadOnlyList<(string Id, string Label)> Seasons => SeasonIds.Select(id => (id, S.Season(id))).ToArray();
+    public static IReadOnlyList<(string Id, string Label)> Weathers => WeatherIds.Select(id => (id, S.Weather(id))).ToArray();
+    public static IReadOnlyList<(string Id, string Label)> Times => TimeIds.Select(id => (id, S.Time(id))).ToArray();
 
-    public static IReadOnlyList<(string Id, string Label)> Times => new[]
-    {
-        ("cycle", "Theo chu kỳ tùy chỉnh"), ("real", "Theo giờ thật"), ("day", "Cố định ban ngày"), ("night", "Cố định ban đêm")
-    };
-
-    public const string IconPaddingText = "Vùng đệm xám quanh icon";
+    public static string IconPaddingText => S.TrayIconPadding;
 }
