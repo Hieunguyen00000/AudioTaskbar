@@ -298,6 +298,79 @@ public class PortalScrollBarTests
             AssertFocusStayedOnSection(f, header, "after collapse");
         }, screenHeight: 700);
 
+    /// <summary>
+    /// Hovering a closed drop-down and rolling the wheel used to change the selected option.
+    /// The closed combo must ignore the wheel for selection; the panel should scroll instead.
+    /// </summary>
+    [Fact]
+    public void Wheel_over_a_closed_combo_scrolls_the_panel_and_keeps_the_selection()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            int mid = f.ScrollY;
+            Assert.True(mid > 0 && mid < f.ScrollMaximum, $"need room to scroll both ways (Y={mid}, max={f.ScrollMaximum})");
+
+            var combos = new (string Name, ComboBox Box)[]
+            {
+                ("region", f.RegionBox),
+                ("weather", f.WeatherBox),
+                ("season", f.SeasonBox),
+                ("time", f.TimeBox),
+                ("hotkey", f.HotkeyBox),
+                ("language", f.LanguageBox),
+            };
+            foreach (var (name, box) in combos)
+            {
+                Assert.True(box.Items.Count >= 2, $"{name} should have at least two options");
+                Assert.True(box.SelectedIndex >= 0, $"{name} should already have a selection");
+                Assert.False(box.DroppedDown, $"{name} must stay closed");
+                int selected = box.SelectedIndex;
+                f.ScrollContentTo(mid);
+
+                SendWheel(box, -120);
+                Assert.False(box.DroppedDown);
+                Assert.Equal(selected, box.SelectedIndex);
+                Assert.True(f.ScrollY > mid, $"{name}: wheel down over a closed combo should scroll the panel ({mid} -> {f.ScrollY})");
+
+                SendWheel(box, 120);
+                Assert.False(box.DroppedDown);
+                Assert.Equal(selected, box.SelectedIndex);
+                Assert.True(f.ScrollY < f.ScrollMaximum, $"{name}: wheel up should move the panel back (Y={f.ScrollY})");
+                Assert.Equal(mid, f.ScrollY);
+            }
+        }, screenHeight: 700);
+
+    /// <summary>An open drop-down list must keep the wheel: the panel offset must not change.</summary>
+    [Fact]
+    public void Wheel_over_an_open_combo_does_not_scroll_the_panel()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            int before = f.ScrollY;
+            var box = f.RegionBox;
+            Assert.True(box.Items.Count >= 2);
+            box.DroppedDown = true;
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            Assert.True(box.DroppedDown);
+            SendWheel(box, -120);
+            Assert.True(box.DroppedDown, "the list should stay open");
+            Assert.Equal(before, f.ScrollY);
+            box.DroppedDown = false;
+        }, screenHeight: 700);
+
+    private const int WM_MOUSEWHEEL = 0x020A;
+
+    private static void SendWheel(Control c, int delta)
+    {
+        var p = c.PointToScreen(new Point(Math.Max(1, c.Width / 2), Math.Max(1, c.Height / 2)));
+        IntPtr wParam = (IntPtr)(delta << 16);
+        IntPtr lParam = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
+        Native.SendMessage(c.Handle, WM_MOUSEWHEEL, wParam, lParam);
+        Application.DoEvents();
+    }
+
     private static int FormY(PortalForm f, Control c) => f.PointToClient(c.PointToScreen(Point.Empty)).Y;
 
     private static bool HeaderInView(PortalForm f, Control header)
