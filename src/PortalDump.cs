@@ -83,7 +83,7 @@ internal static class PortalDump
         log.Add($"Shown: DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} screen={Screen.FromControl(f).DeviceName}");
         f.FitToScreen();
         for (int i = 0; i < 10; i++) { Application.DoEvents(); Thread.Sleep(40); }
-        log.Add($"After FitToScreen: DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} client={f.ClientSize} scrolling={f.Scrolling} contentWidthNeeded={f.ContentWidthNeeded} card={f.CardWidthPx} labelCol={f.LabelColumnPx} vscrollVisible={f.VerticalScroll.Visible} vscrollbarW={SystemInformation.GetVerticalScrollBarWidthForDpi(f.DeviceDpi)}");
+        log.Add($"After FitToScreen: DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} client={f.ClientSize} scrolling={f.Scrolling} contentWidthNeeded={f.ContentWidthNeeded} card={f.CardWidthPx} labelCol={f.LabelColumnPx} vscrollVisible={f.DarkScrollBarVisible} vscrollbarW={f.ScrollBarWidth} scrollY={f.ScrollY} scrollMax={f.ScrollMaximum}");
 
         WriteDump(f, host, png, json, "", log, screens);
 
@@ -112,18 +112,18 @@ internal static class PortalDump
     private static void WriteDump(PortalForm f, DumpHost host, string png, string json, string tag, List<string> log, object screens)
     {
         string stem = Path.ChangeExtension(png, null) + tag;
-        log.Add($"[{tag}] DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} client={f.ClientSize} scrolling={f.Scrolling} contentWidthNeeded={f.ContentWidthNeeded} card={f.CardWidthPx} labelCol={f.LabelColumnPx} vscrollVisible={f.VerticalScroll.Visible}");
+        log.Add($"[{tag}] DeviceDpi={f.DeviceDpi} UiScale={f.UiScale} bounds={f.Bounds} client={f.ClientSize} scrolling={f.Scrolling} contentWidthNeeded={f.ContentWidthNeeded} card={f.CardWidthPx} labelCol={f.LabelColumnPx} vscrollVisible={f.DarkScrollBarVisible} scrollY={f.ScrollY} scrollMax={f.ScrollMaximum}");
         Save(f, stem + ".png");
         var sound = f.AllControls().FirstOrDefault(c => c.GetType().Name == "Expander" && c.Controls.Count > 0 && c.Controls[0].Text == "Âm thanh nền");
         if (f.Scrolling && sound is not null)
         {
-            f.AutoScrollPosition = new Point(0, 0);
+            f.ScrollContentTo(0);
             Application.DoEvents();
             var top = f.PointToClient(sound.Parent!.PointToScreen(sound.Location));
-            f.AutoScrollPosition = new Point(0, Math.Max(0, top.Y - 4));
+            f.ScrollContentTo(Math.Max(0, f.ScrollY + top.Y - 4));
             for (int i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(30); }
             Save(f, stem + "-scrolled-to-sound.png");
-            f.AutoScrollPosition = new Point(0, 0);
+            f.ScrollContentTo(0);
             Application.DoEvents();
         }
         var root = f.Content;
@@ -138,7 +138,7 @@ internal static class PortalDump
             Version = AutoUpdater.AppVersion(),
             Process = new { DpiAwarenessContext = GetAwarenessFromDpiAwarenessContext(GetThreadDpiAwarenessContext()), SystemDpi = GetDpiForSystem(), Environment.OSVersion },
             Screens = screens,
-            Form = new { f.DeviceDpi, WindowDpi = GetDpiForWindow(f.Handle), f.UiScale, Bounds = R(f.Bounds), Client = new { f.ClientSize.Width, f.ClientSize.Height }, f.Scrolling, f.ContentWidthNeeded, Card = f.CardWidthPx, LabelColumn = f.LabelColumnPx, FontPx = f.Font.Size, FontUnit = f.Font.Unit.ToString(), FontName = f.Font.Name, f.AutoScroll, WorkingArea = R(Screen.FromControl(f).WorkingArea) },
+            Form = new { f.DeviceDpi, WindowDpi = GetDpiForWindow(f.Handle), f.UiScale, Bounds = R(f.Bounds), Client = new { f.ClientSize.Width, f.ClientSize.Height }, f.Scrolling, f.ContentWidthNeeded, Card = f.CardWidthPx, LabelColumn = f.LabelColumnPx, FontPx = f.Font.Size, FontUnit = f.Font.Unit.ToString(), FontName = f.Font.Name, f.AutoScroll, f.DarkScrollBarVisible, f.ScrollY, f.ScrollMaximum, ScrollBar = f.DarkScrollBarVisible ? R(f.ScrollBarBounds) : null, WorkingArea = R(Screen.FromControl(f).WorkingArea) },
             Log = log.ToList(),
             Controls = controls
         };

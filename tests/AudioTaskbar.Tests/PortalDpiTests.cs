@@ -141,9 +141,12 @@ public class PortalDpiTests
             for (int i = 0; i < 3; i++) Application.DoEvents();
             Assert.True(f.Scrolling);
             Assert.True(f.Height <= screenH);
-            Assert.True(f.AutoScroll);
+            Assert.True(f.DarkScrollBarVisible, "custom palette scrollbar shown");
+            Assert.False(f.AutoScroll, "native AutoScroll bar must stay off so it cannot clash with the panel");
             Assert.False(f.HorizontalScroll.Visible, "no horizontal scroll bar");
-            Assert.True(f.ClientSize.Width >= f.ContentWidthNeeded, $"client {f.ClientSize.Width} < content {f.ContentWidthNeeded}");
+            Assert.True(f.ClientSize.Width >= f.ContentWidthNeeded + f.ScrollBarWidth, $"client {f.ClientSize.Width} < content {f.ContentWidthNeeded} + bar {f.ScrollBarWidth}");
+            Assert.True(f.ScrollBarBounds.Width == f.ScrollBarWidth && f.ScrollBarBounds.Right == f.ClientSize.Width,
+                $"bar {f.ScrollBarBounds} should sit on the right edge of a {f.ClientSize} client");
             AssertNothingClipped(f, scale);
             // closing the sections and fitting a tall screen goes back to the natural size without a scroll bar
             f.SettingsExpanded = false; f.SoundExpanded = false;

@@ -75,11 +75,18 @@ internal static class PortalPreview
         {
             f.FitTo(new Rectangle(-32000, -32000, 4000, screenH), reposition: false);
             for (int i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(30); }
+            if (Get("--scroll-to-sound", "0") == "1" && f.Scrolling)
+            {
+                var sound = f.SoundSection;
+                var top = f.PointToClient(sound.Parent!.PointToScreen(sound.Location));
+                f.ScrollContentTo(Math.Max(0, f.ScrollY + top.Y - 4));
+                for (int i = 0; i < 6; i++) { Application.DoEvents(); Thread.Sleep(30); }
+            }
             using var win = new Bitmap(f.Width, f.Height);
             f.DrawToBitmap(win, new Rectangle(0, 0, f.Width, f.Height));
             win.Save(outPath, ImageFormat.Png);
             File.WriteAllText(outPath + ".txt", $"scale={f.UiScale} window={f.Width}x{f.Height} client={f.ClientSize.Width}x{f.ClientSize.Height} " +
-                $"content={f.ContentWidthNeeded} scrolling={f.Scrolling} card={f.CardWidthPx} labelCol={f.LabelColumnPx}\n");
+                $"content={f.ContentWidthNeeded} scrolling={f.Scrolling} bar={f.DarkScrollBarVisible} scrollY={f.ScrollY}/{f.ScrollMaximum} card={f.CardWidthPx} labelCol={f.LabelColumnPx}\n");
             f.ForceClose();
             return;
         }

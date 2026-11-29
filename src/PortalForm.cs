@@ -61,6 +61,9 @@ internal sealed class PortalForm : Form
     private Expander? _soundExp, _settingsExp;
     private FlowLayoutPanel? _stack;
     private bool _scrolling;
+    private DarkVScrollBar? _vbar;
+    private int _scrollY;
+    private bool _syncingScroll;
     private readonly System.Windows.Forms.Timer _infoTimer = new() { Interval = 2000 };
 
     /// <summary>One button for check + update (the old separate "Cập nhật ngay" button is gone).</summary>
@@ -123,6 +126,10 @@ internal sealed class PortalForm : Form
         stack.Controls.Add(BuildFooter());
         Controls.Add(stack);
         CaptureLogical();
+        // After CaptureLogical so ApplyScale never treats the bar as a 96-DPI snapshot (its size follows the viewport).
+        _vbar = new DarkVScrollBar(_p) { Visible = false, TabStop = false };
+        _vbar.ValueChanged += (_, _) => { if (!_syncingScroll) SetScrollY(_vbar.Value); };
+        Controls.Add(_vbar);
         _builtDpi = DeviceDpi;
         ApplyScale(_builtDpi / 96f);
 
@@ -141,6 +148,18 @@ internal sealed class PortalForm : Form
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)] private static extern int SetWindowTheme(IntPtr hwnd, string? app, string? idList);
+    [DllImport("uxtheme.dll", EntryPoint = "#135")] private static extern int SetPreferredAppMode(int mode);
+    [DllImport("uxtheme.dll", EntryPoint = "#133")] private static extern int AllowDarkModeForWindow(IntPtr hwnd, bool allow);
+    [DllImport("user32.dll")] private static extern bool GetComboBoxInfo(IntPtr hwnd, ref ComboBoxInfo info);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ComboBoxInfo
+    {
+        public int cbSize;
+        public Native.RECT rcItem, rcButton;
+        public int stateButton;
+        public IntPtr hwndCombo, hwndItem, hwndList;
+    }
 
     /// <summary>Test / preview hooks.</summary>
     internal bool SettingsExpanded { get => _settingsExp!.Expanded; set => _settingsExp!.Expanded = value; }
@@ -398,10 +417,12 @@ internal sealed class PortalForm : Form
         }
         if (_stack is not null)
         {
-            _stack.Location = new Point(Padding.Left + AutoScrollPosition.X, Padding.Top + AutoScrollPosition.Y);
+            if (_scrolling) _scrollY = Math.Clamp(_scrollY, 0, ScrollMax);
+            _stack.Location = new Point(Padding.Left, Padding.Top - _scrollY);
             _stack.PerformLayout();
         }
         PerformLayout();
+        SyncScrollBar();
     }
 
     /// <summary>Labels whose text changes while the panel is open: the longest text each one can show (width is reserved for it).</summary>
@@ -510,9 +531,31 @@ internal sealed class PortalForm : Form
         base.OnHandleCreated(e);
         // The window can open on a monitor whose scale differs from the one the panel was built for.
         if (DeviceDpi != _builtDpi) { _builtDpi = DeviceDpi; ApplyScale(DeviceDpi / 96f); }
-        if (!_p.Dark) return;
-        // Windows 10 20H1+ / 11: dark title bar so the frame matches the dark panel.
-        try { int on = 1; if (DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref on, 4); } catch { }
+        ApplyDarkChrome();
+        HookMouseWheel();
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        // Immersive dark mode sometimes only sticks after the frame is shown.
+        ApplyDarkChrome();
+    }
+
+    /// <summary>Dark title bar (DWMWA_USE_IMMERSIVE_DARK_MODE) and Explorer dark theme for any leftover native chrome.</summary>
+    private void ApplyDarkChrome()
+    {
+        if (!_p.Dark || !IsHandleCreated) return;
+        try
+        {
+            try { SetPreferredAppMode(1); } catch { }          // AllowDark, so the process can use dark title bars
+            try { AllowDarkModeForWindow(Handle, true); } catch { }
+            int on = 1;
+            // 20 = Win10 20H1+ / 11; 19 = 19H1/19H2
+            if (DwmSetWindowAttribute(Handle, 20, ref on, 4) != 0) DwmSetWindowAttribute(Handle, 19, ref on, 4);
+            try { SetWindowTheme(Handle, "DarkMode_Explorer", null); } catch { }
+        }
+        catch { }
     }
 
     protected override void OnDpiChanged(DpiChangedEventArgs e)
@@ -1221,8 +1264,8 @@ internal sealed class PortalForm : Form
 
     /// <summary>
     /// Fit into <paramref name="wa"/>. Too tall: fixed height with a vertical scroll bar only. The width is the content width
-    /// plus the real scroll-bar width for this DPI, then checked against the actual client area and grown if needed, so the
-    /// scroll bar never covers the right column (v5.4.2).
+    /// plus the owner-drawn bar for this DPI, then checked against the actual client area and grown if needed, so the
+    /// scroll bar never covers the right column (v5.4.2 / v5.4.3 themed bar).
     /// </summary>
     internal void FitTo(Rectangle wa, bool reposition = true)
     {
@@ -1231,6 +1274,9 @@ internal sealed class PortalForm : Form
             // back to natural size first, so closing a section shrinks the window again
             AutoScroll = false;
             AutoSize = true;
+            _scrollY = 0;
+            if (_stack is not null) _stack.Location = new Point(Padding.Left, Padding.Top);
+            if (_vbar is not null) _vbar.Visible = false;
             PerformLayout();
             _scrolling = false;
         }
@@ -1238,14 +1284,15 @@ internal sealed class PortalForm : Form
         if (Height > wa.Height - margin)
         {
             int contentW = (_stack?.Width ?? 0) + Padding.Horizontal;
-            int bar = Math.Max(Px(17), SystemInformation.GetVerticalScrollBarWidthForDpi(Math.Max(96, DeviceDpi)));
+            int bar = ScrollBarWidth;
             AutoSize = false;
-            AutoScroll = true;
+            AutoScroll = false;
             HorizontalScroll.Enabled = false;
-            Size = new Size(SizeFromClientSize(new Size(contentW, 100)).Width + bar, Math.Max(Px(200), wa.Height - margin));
+            Size = new Size(SizeFromClientSize(new Size(contentW + bar, 100)).Width, Math.Max(Px(200), wa.Height - margin));
             PerformLayout();
-            if (ClientSize.Width < contentW) Width += contentW - ClientSize.Width;
+            if (ClientSize.Width < contentW + bar) Width += contentW + bar - ClientSize.Width;
             _scrolling = true;
+            SetScrollY(0);
         }
         if (!reposition) return;
         if (Bottom > wa.Bottom || Top < wa.Top) Top = Math.Max(wa.Top, wa.Bottom - Height);
@@ -1256,6 +1303,128 @@ internal sealed class PortalForm : Form
     /// <summary>Width the content needs inside the window (cards + padding), for tests.</summary>
     internal int ContentWidthNeeded => (_stack?.Width ?? 0) + Padding.Horizontal;
     internal bool Scrolling => _scrolling;
+
+    /// <summary>Thin owner-drawn bar, visible only while the panel is scrolling. Replaces the system AutoScroll bar so the track matches the panel background at every DPI.</summary>
+    internal bool DarkScrollBarVisible => _vbar is { Visible: true };
+    /// <summary>Width reserved for the bar at the current scale (12 px at 100 %).</summary>
+    internal int ScrollBarWidth => Math.Max(Px(12), 8);
+    internal int ScrollY => _scrollY;
+    internal int ScrollMaximum => ScrollMax;
+    internal int ScrollViewport => Math.Max(1, ClientSize.Height - Padding.Vertical);
+    internal Color PanelBackColor => _p.Back;
+    internal bool PanelIsDark => _p.Dark;
+    internal (Color Track, Color ThumbIdle, Color ThumbHover, Color ThumbDrag) ScrollBarColors =>
+        _vbar is { } b ? (b.TrackColor, b.ThumbIdle, b.ThumbHover, b.ThumbDrag) : (_p.Back, _p.Border, _p.Hover, _p.Sub);
+    internal Rectangle ScrollBarBounds => _vbar?.Bounds ?? Rectangle.Empty;
+    internal Rectangle ScrollBarThumbRect => _vbar?.ThumbRect ?? Rectangle.Empty;
+    /// <summary>Last theme applied to an open combo drop-down list, for tests. Null until a list is opened in dark mode.</summary>
+    internal static string? LastComboListTheme { get; set; }
+    internal void ScrollContentTo(int y) => SetScrollY(y);
+    internal void HandleMouseWheel(int delta)
+    {
+        int lines = SystemInformation.MouseWheelScrollLines;
+        int line = lines <= 0
+            ? Math.Max(1, ScrollViewport * 9 / 10)
+            : Math.Max(Px(24), lines * Math.Max(1, Font.Height));
+        SetScrollY(_scrollY - (int)Math.Round(delta / 120.0 * line));
+    }
+
+    private int ScrollMax
+    {
+        get
+        {
+            if (!_scrolling || _stack is null) return 0;
+            return Math.Max(0, _stack.Height + Padding.Vertical - ClientSize.Height);
+        }
+    }
+
+    private void SetScrollY(int y)
+    {
+        y = Math.Clamp(y, 0, ScrollMax);
+        _scrollY = y;
+        if (_stack is not null) _stack.Location = new Point(Padding.Left, Padding.Top - _scrollY);
+        SyncScrollBar();
+    }
+
+    private void SyncScrollBar()
+    {
+        if (_vbar is null) return;
+        _syncingScroll = true;
+        try
+        {
+            if (!_scrolling || ScrollMax <= 0)
+            {
+                _vbar.Visible = false;
+                return;
+            }
+            int bar = ScrollBarWidth;
+            _vbar.Bounds = new Rectangle(ClientSize.Width - bar, 0, bar, ClientSize.Height);
+            _vbar.SetRange(0, ScrollMax, ScrollViewport);
+            _vbar.Value = _scrollY;
+            _vbar.Visible = true;
+            _vbar.BringToFront();
+            _vbar.Invalidate();
+        }
+        finally { _syncingScroll = false; }
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (_scrolling && keyData is Keys.Up or Keys.Down or Keys.PageUp or Keys.PageDown or Keys.Home or Keys.End)
+        {
+            if (IsKeyInput(ActiveControl) && !(ActiveControl is DarkSlider && keyData is (Keys.PageUp or Keys.PageDown)))
+                return base.ProcessCmdKey(ref msg, keyData);
+            int page = Math.Max(1, ScrollViewport * 9 / 10);
+            int line = Math.Max(Px(24), Font.Height * 2);
+            if (keyData == Keys.Up) SetScrollY(_scrollY - line);
+            else if (keyData == Keys.Down) SetScrollY(_scrollY + line);
+            else if (keyData == Keys.PageUp) SetScrollY(_scrollY - page);
+            else if (keyData == Keys.PageDown) SetScrollY(_scrollY + page);
+            else if (keyData == Keys.Home) SetScrollY(0);
+            else SetScrollY(ScrollMax);
+            return true;
+        }
+        return base.ProcessCmdKey(ref msg, keyData);
+    }
+
+    private static bool IsKeyInput(Control? c)
+    {
+        for (; c is not null; c = c.Parent)
+            if (c is ComboBox or NumericUpDown or UpDownBase or DarkSlider or TextBox) return true;
+        return false;
+    }
+
+    /// <summary>Wheel over any child (except a number box, or an open drop-down) scrolls the panel. No process-wide message filter, so tests never leak one.</summary>
+    private void HookMouseWheel()
+    {
+        MouseWheel -= OnChildWheel;
+        MouseWheel += OnChildWheel;
+        foreach (var c in Descendants(this, includeCollapsed: true))
+        {
+            if (c is NumericUpDown or UpDownBase) continue;
+            c.MouseWheel -= OnChildWheel;
+            c.MouseWheel += OnChildWheel;
+        }
+    }
+
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        if (_scrolling)
+        {
+            HandleMouseWheel(e.Delta);
+            if (e is HandledMouseEventArgs he) he.Handled = true;
+            return;
+        }
+        base.OnMouseWheel(e);
+    }
+
+    private void OnChildWheel(object? sender, MouseEventArgs e)
+    {
+        if (!_scrolling) return;
+        if (sender is ComboBox { DroppedDown: true }) return;
+        HandleMouseWheel(e.Delta);
+        if (e is HandledMouseEventArgs he) he.Handled = true;
+    }
 
     public void ForceClose()
     {
@@ -1370,6 +1539,144 @@ internal sealed class PortalForm : Form
     }
 
     /// <summary>
+    /// Thin owner-drawn vertical scrollbar painted with the panel palette. The track is the same colour as
+    /// the panel background; the thumb is a rounded pill that lightens on hover and while dragged. No arrow
+    /// buttons (Windows 11 style). The form drives the wheel and the keyboard; this control handles drag
+    /// and click-to-page.
+    /// </summary>
+    internal sealed class DarkVScrollBar : Control
+    {
+        private readonly Palette _p;
+        private bool _thumbHover, _dragging;
+        private int _dragOffset, _value, _minimum, _maximum, _viewport = 1;
+
+        public DarkVScrollBar(Palette p)
+        {
+            _p = p;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            TabStop = false;
+            BackColor = p.Back;
+        }
+
+        public int Value
+        {
+            get => _value;
+            set
+            {
+                int v = Math.Clamp(value, _minimum, Math.Max(_minimum, _maximum));
+                if (v == _value) return;
+                _value = v;
+                Invalidate();
+                ValueChanged?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        public event EventHandler? ValueChanged;
+
+        public void SetRange(int minimum, int maximum, int viewport)
+        {
+            _minimum = minimum;
+            _maximum = Math.Max(maximum, minimum);
+            _viewport = Math.Max(1, viewport);
+            int v = Math.Clamp(_value, _minimum, _maximum);
+            if (v != _value) _value = v;
+            Invalidate();
+        }
+
+        internal Color TrackColor => _p.Back;
+        internal Color ThumbIdle => Mix(_p.Border, _p.Sub, 0.28f);
+        internal Color ThumbHover => Mix(_p.Border, _p.Sub, 0.58f);
+        internal Color ThumbDrag => Mix(_p.Border, _p.Sub, 0.85f);
+        internal Color ThumbColor => _dragging ? ThumbDrag : _thumbHover ? ThumbHover : ThumbIdle;
+
+        private static Color Mix(Color a, Color b, float t) => Color.FromArgb(
+            (int)Math.Round(a.R + (b.R - a.R) * t),
+            (int)Math.Round(a.G + (b.G - a.G) * t),
+            (int)Math.Round(a.B + (b.B - a.B) * t));
+
+        internal int MinThumb => Math.Max(Width * 2, 24);
+
+        internal Rectangle ThumbRect
+        {
+            get
+            {
+                int travel = Height;
+                int range = Math.Max(0, _maximum - _minimum);
+                int content = range + _viewport;
+                if (content <= _viewport || travel <= 0) return Rectangle.Empty;
+                int thumbH = Math.Max(MinThumb, (int)Math.Round((double)_viewport / content * travel));
+                thumbH = Math.Min(thumbH, travel);
+                int room = Math.Max(0, travel - thumbH);
+                int y = range == 0 || room == 0 ? 0 : (int)Math.Round((double)(_value - _minimum) / range * room);
+                int pad = Math.Max(2, (int)Math.Round(Width * 0.22));
+                return new Rectangle(pad, y, Math.Max(3, Width - 2 * pad), thumbH);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(_p.Back);
+            var tr = ThumbRect;
+            if (tr.Width <= 0 || tr.Height <= 0) return;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float r = Math.Max(1.5f, tr.Width / 2f);
+            using var path = Round(new RectangleF(tr.X, tr.Y, tr.Width, tr.Height), r);
+            using var fill = new SolidBrush(ThumbColor);
+            g.FillPath(fill, path);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left) return;
+            Capture = true;
+            var thumb = ThumbRect;
+            if (thumb.Contains(e.Location))
+            {
+                _dragging = true;
+                _dragOffset = e.Y - thumb.Y;
+                Invalidate();
+            }
+            else PageTowards(e.Y);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            bool over = ThumbRect.Contains(e.Location);
+            if (over != _thumbHover) { _thumbHover = over; if (!_dragging) Invalidate(); }
+            if (!_dragging) return;
+            int thumbH = ThumbRect.Height;
+            int room = Math.Max(1, Height - thumbH);
+            int y = Math.Clamp(e.Y - _dragOffset, 0, room);
+            int range = Math.Max(0, _maximum - _minimum);
+            Value = range == 0 ? _minimum : _minimum + (int)Math.Round((double)y / room * range);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (e.Button != MouseButtons.Left) return;
+            Capture = false;
+            if (_dragging) { _dragging = false; Invalidate(); }
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            if (!_dragging && _thumbHover) { _thumbHover = false; Invalidate(); }
+        }
+
+        /// <summary>Click the track above the thumb to page up, below it to page down.</summary>
+        internal void PageTowards(int y)
+        {
+            int page = Math.Max(1, _viewport * 9 / 10);
+            Value = y < ThumbRect.Y ? Value - page : Value + page;
+        }
+    }
+
+    /// <summary>
     /// Owner-drawn drop-down list: dark slate field, light text, chevron, accent border on hover/focus,
     /// and a matching dark item list (no bright-white system combo on the dark card).
     /// </summary>
@@ -1394,6 +1701,22 @@ internal sealed class PortalForm : Form
             base.OnHandleCreated(e);
             BackColor = P.Input; ForeColor = P.Text;
             if (P.Dark) { try { SetWindowTheme(Handle, "DarkMode_CFD", null); } catch { } }
+        }
+
+        protected override void OnDropDown(EventArgs e)
+        {
+            base.OnDropDown(e);
+            if (!P.Dark) return;
+            try
+            {
+                var info = new ComboBoxInfo { cbSize = Marshal.SizeOf<ComboBoxInfo>() };
+                if (GetComboBoxInfo(Handle, ref info) && info.hwndList != IntPtr.Zero)
+                {
+                    SetWindowTheme(info.hwndList, "DarkMode_Explorer", null);
+                    LastComboListTheme = "DarkMode_Explorer";
+                }
+            }
+            catch { }
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); _hover = true; Invalidate(); }
