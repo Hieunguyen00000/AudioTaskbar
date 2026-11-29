@@ -10,7 +10,7 @@
 # .github/workflows/release.yml build and publish the same assets on GitHub Actions.
 [CmdletBinding()]
 param(
-    [string]$Repo = "Hieunguyen00000/AudioTaskbar",
+    [string]$Repo = "Hieunguyen00000/HalcyonTaskbar",
     [switch]$NoUpload,
     [switch]$SkipTests,
     [switch]$Draft,

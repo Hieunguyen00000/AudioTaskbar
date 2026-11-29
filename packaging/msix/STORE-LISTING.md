@@ -3,7 +3,7 @@
 Privacy policy URL:
 
 ```
-https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
+https://github.com/Hieunguyen00000/HalcyonTaskbar/blob/main/PRIVACY.md
 ```
 
 Store ID: `9PMQLC03S8Z6` · Display name: `Halcyon Taskbar` · Publisher: `Hubert Nguyen`
@@ -34,7 +34,7 @@ Highlights:
 - Optional “start with Windows” (off by default)
 - No account, no ads, no telemetry
 
-Updates for the Microsoft Store edition are delivered exclusively through the Microsoft Store. A privacy policy is published at https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
+Updates for the Microsoft Store edition are delivered exclusively through the Microsoft Store. A privacy policy is published at https://github.com/Hieunguyen00000/HalcyonTaskbar/blob/main/PRIVACY.md
 
 Halcyon Taskbar is a Windows 11 desktop companion. It does not replace Explorer or take over the shell. If the behind-icon effect cannot be applied, the app automatically falls back to a safe overlay that never modifies Explorer.
 
@@ -52,7 +52,7 @@ Halcyon Taskbar biến thanh taskbar Windows 11 thành một cảnh nhỏ đang 
 - Tuỳ chọn khởi động cùng Windows (mặc định tắt)
 - Không tài khoản, không quảng cáo, không telemetry
 
-Bản Microsoft Store chỉ nhận cập nhật qua Microsoft Store. Chính sách quyền riêng tư: https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
+Bản Microsoft Store chỉ nhận cập nhật qua Microsoft Store. Chính sách quyền riêng tư: https://github.com/Hieunguyen00000/HalcyonTaskbar/blob/main/PRIVACY.md
 
 Halcyon Taskbar là ứng dụng đồng hành cho Windows 11; không thay Explorer hay chiếm shell. Nếu không gắn được hiệu ứng phía sau icon, ứng dụng tự chuyển sang chế độ overlay an toàn và không chỉnh Explorer.
 

@@ -152,7 +152,7 @@ Ghi chú:
 | `startMinimized` | `false` | Mở app không hiện bảng điều khiển (chỉ icon khay). Khởi động cùng Windows luôn dùng `--minimized`. |
 | `autoUpdateEnabled` | `true` | Kiểm tra bản mới vài giây sau khi mở app và mỗi 6 giờ (v5.4: ~4 s). |
 | `autoUpdateSilentInstall` | `true` | Có bản mới (đã khớp SHA-256) thì tự tải + cài im lặng rồi mở lại dưới khay. `false` = chỉ báo; bấm nút gộp *Kiểm tra & cập nhật* (bảng điều khiển hoặc menu khay) để cài. |
-| `updateRepo` | `"Hieunguyen00000/AudioTaskbar"` | `owner/repo` GitHub để đọc `releases/latest`. Repo phải **Public** (người dùng không đăng nhập GitHub). Sai dạng → về mặc định. |
+| `updateRepo` | `"Hieunguyen00000/HalcyonTaskbar"` | `owner/repo` GitHub để đọc `releases/latest`. Repo phải **Public** (người dùng không đăng nhập GitHub). Sai dạng → về mặc định. Giá trị cũ `"Hieunguyen00000/AudioTaskbar"` được đổi sang tên mới (GitHub vẫn 301-redirect path cũ). |
 | `updateFeedUrl` | `""` | Thay cho GitHub API: URL `http(s)` tới `latest.json` tĩnh (GitHub Pages, R2/S3, máy chủ riêng). Không phải http(s) → bỏ qua. |
 
 `latest.json`:

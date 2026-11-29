@@ -47,7 +47,7 @@ public class ConfigTests
         Assert.Equal("auto", cfg.RegionMode);
         Assert.Equal("live", cfg.WeatherPreview);
         Assert.True(cfg.AutoUpdateEnabled);
-        Assert.Equal("Hieunguyen00000/AudioTaskbar", cfg.UpdateRepo);
+        Assert.Equal(AppConfig.OfficialUpdateRepo, cfg.UpdateRepo);
     }
 
     [Fact]
@@ -160,16 +160,61 @@ public class ConfigTests
     }
 
     [Theory]
-    [InlineData("", "Hieunguyen00000/AudioTaskbar")]
-    [InlineData("noslash", "Hieunguyen00000/AudioTaskbar")]
-    [InlineData("a/b/c", "Hieunguyen00000/AudioTaskbar")]
+    [InlineData("", "Hieunguyen00000/HalcyonTaskbar")]
+    [InlineData("noslash", "Hieunguyen00000/HalcyonTaskbar")]
+    [InlineData("a/b/c", "Hieunguyen00000/HalcyonTaskbar")]
     [InlineData("/me/fork/", "me/fork")]
-    [InlineData(null, "Hieunguyen00000/AudioTaskbar")]
+    [InlineData("someone/fork", "someone/fork")]
+    [InlineData("Hieunguyen00000/AudioTaskbar", "Hieunguyen00000/HalcyonTaskbar")]
+    [InlineData("hieunguyen00000/audiotaskbar", "Hieunguyen00000/HalcyonTaskbar")]
+    [InlineData("/Hieunguyen00000/AudioTaskbar/", "Hieunguyen00000/HalcyonTaskbar")]
+    [InlineData(null, "Hieunguyen00000/HalcyonTaskbar")]
     public void Update_repo_is_validated(string? input, string expected)
     {
         var c = new AppConfig { UpdateRepo = input! };
         c.Normalize();
         Assert.Equal(expected, c.UpdateRepo);
+    }
+
+    [Fact]
+    public void A_saved_legacy_update_repo_is_migrated_and_persisted()
+    {
+        using var d = new TempDir();
+        var path = d.File("config.json");
+        File.WriteAllText(path, """
+            {
+              "configVersion": 56,
+              "hotkey": "F9",
+              "updateRepo": "Hieunguyen00000/AudioTaskbar"
+            }
+            """);
+        var cfg = ConfigStore.Load(path);
+        Assert.Null(ConfigStore.LastLoadError);
+        Assert.Equal(AppConfig.OfficialUpdateRepo, cfg.UpdateRepo);
+        Assert.Equal("F9", cfg.Hotkey);
+        var json = File.ReadAllText(path);
+        Assert.Contains("Hieunguyen00000/HalcyonTaskbar", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("Hieunguyen00000/AudioTaskbar", json, StringComparison.Ordinal);
+        var again = ConfigStore.Load(path);
+        Assert.Equal(AppConfig.OfficialUpdateRepo, again.UpdateRepo);
+        Assert.Equal("F9", again.Hotkey);
+    }
+
+    [Fact]
+    public void A_custom_update_repo_is_not_rewritten_on_load()
+    {
+        using var d = new TempDir();
+        var path = d.File("config.json");
+        File.WriteAllText(path, """
+            {
+              "configVersion": 56,
+              "updateRepo": "someone/fork"
+            }
+            """);
+        var cfg = ConfigStore.Load(path);
+        Assert.Equal("someone/fork", cfg.UpdateRepo);
+        Assert.Contains("someone/fork", File.ReadAllText(path), StringComparison.Ordinal);
+        Assert.DoesNotContain("Hieunguyen00000/HalcyonTaskbar", File.ReadAllText(path), StringComparison.Ordinal);
     }
 
     [Theory]

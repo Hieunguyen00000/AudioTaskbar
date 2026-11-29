@@ -5,7 +5,8 @@ namespace AudioTaskbar.Tests;
 
 /// <summary>
 /// v5.5 rename: the user-visible name is Halcyon Taskbar in every language, while upgrade identities
-/// (MSIX Name, uninstall key, mutex, AppData folder, portable/setup asset names, GitHub repo) stay AudioTaskbar.
+/// (MSIX Name, uninstall key, mutex, AppData folder, portable/setup asset names) stay AudioTaskbar.
+/// The GitHub Releases repo is now Hieunguyen00000/HalcyonTaskbar; a saved AudioTaskbar slug is migrated.
 /// </summary>
 [Collection("Statics")]
 public class DisplayNameTests
@@ -97,8 +98,9 @@ public class DisplayNameTests
         Assert.Contains(Path.DirectorySeparatorChar + "AudioTaskbar" + Path.DirectorySeparatorChar, configPath, StringComparison.OrdinalIgnoreCase);
 
         var src = File.ReadAllText(Path.Combine(TestPaths.RepoRoot(), "src", "Config.cs"));
-        Assert.Contains("UpdateRepo { get; set; } = \"Hieunguyen00000/AudioTaskbar\"", src);
-        Assert.Contains("\"Hieunguyen00000/AudioTaskbar\"", src);
+        Assert.Contains("OfficialUpdateRepo = \"Hieunguyen00000/HalcyonTaskbar\"", src);
+        Assert.Contains("LegacyUpdateRepo = \"Hieunguyen00000/AudioTaskbar\"", src);
+        Assert.Contains("UpdateRepo { get; set; } = OfficialUpdateRepo", src);
 
         Assert.Equal("AudioTaskbar.exe", AutoUpdater.PortableAssetName);
         Assert.Equal("latest.json", AutoUpdater.ManifestAssetName);
@@ -144,11 +146,13 @@ public class DisplayNameTests
     }
 
     [Fact]
-    public void Default_update_repo_is_still_the_AudioTaskbar_GitHub_path()
+    public void Default_update_repo_is_the_HalcyonTaskbar_GitHub_path()
     {
         var cfg = new AppConfig();
         cfg.Normalize();
-        Assert.Equal("Hieunguyen00000/AudioTaskbar", cfg.UpdateRepo);
+        Assert.Equal(AppConfig.OfficialUpdateRepo, cfg.UpdateRepo);
+        Assert.Equal("Hieunguyen00000/HalcyonTaskbar", cfg.UpdateRepo);
+        Assert.Equal("Hieunguyen00000/AudioTaskbar", AppConfig.LegacyUpdateRepo);
         Assert.Equal("", cfg.UpdateFeedUrl);
     }
 }

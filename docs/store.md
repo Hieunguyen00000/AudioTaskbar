@@ -47,4 +47,4 @@ python scripts\generate-msix-assets.py
 
 The 300×300 Partner Center tile is `packaging/msix/StoreListing/StoreTile300x300.png`.
 
-Privacy policy URL for the listing: https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
+Privacy policy URL for the listing: https://github.com/Hieunguyen00000/HalcyonTaskbar/blob/main/PRIVACY.md

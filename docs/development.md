@@ -193,7 +193,7 @@ Mọi bản cài v5.3+ tự cập nhật lên **đúng version bạn phát hành
 
 **Repo đang Private:** API GitHub trả 404 cho người không đăng nhập, app báo *“Không tìm thấy bản phát hành… Repo có thể đang Private”* và không làm gì thêm. Để người dùng nhận bản mới, chọn một trong hai:
 
-- (a) Chuyển repo sang **Public**, hoặc tạo repo **Public chỉ chứa Release** (ví dụ `Hieunguyen00000/AudioTaskbar-releases`) rồi đặt `updateRepo` trỏ tới đó (đổi mặc định trong `Config.cs` cho bản sau). Workflow có thể đăng lên repo khác bằng `softprops/action-gh-release` + `repository:` và một token có quyền ghi.
+- (a) Chuyển repo sang **Public**, hoặc tạo repo **Public chỉ chứa Release** (ví dụ `Hieunguyen00000/HalcyonTaskbar-releases`) rồi đặt `updateRepo` trỏ tới đó (đổi mặc định trong `Config.cs` cho bản sau). Workflow có thể đăng lên repo khác bằng `softprops/action-gh-release` + `repository:` và một token có quyền ghi.
 - (b) Host `latest.json` + `AudioTaskbar.exe` ở chỗ công khai (GitHub Pages, Cloudflare R2, S3, máy chủ riêng) và đặt `updateFeedUrl` = URL của `latest.json`. `scripts\make-release-manifest.ps1 -BaseUrl https://…` tạo đúng file.
 
 GitHub API ẩn danh giới hạn 60 lượt/giờ/IP; app chỉ gọi 4 lần/ngày, 403/429 được báo nhẹ và thử lại lần sau.

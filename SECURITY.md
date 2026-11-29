@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes are applied to the latest published release of Halcyon Taskbar on [GitHub Releases](https://github.com/Hieunguyen00000/AudioTaskbar/releases) and to the `main` branch. Older portable builds are not patched in place; please update to the newest release.
+Security fixes are applied to the latest published release of Halcyon Taskbar on [GitHub Releases](https://github.com/Hieunguyen00000/HalcyonTaskbar/releases) and to the `main` branch. Older portable builds are not patched in place; please update to the newest release.
 
 ## Reporting a vulnerability
 
@@ -10,7 +10,7 @@ Please **do not** open a public issue for a vulnerability that could be used to 
 
 Instead, report it privately:
 
-1. Prefer a [GitHub Security Advisory](https://github.com/Hieunguyen00000/AudioTaskbar/security/advisories) on this repository, or
+1. Prefer a [GitHub Security Advisory](https://github.com/Hieunguyen00000/HalcyonTaskbar/security/advisories) on this repository, or
 2. Contact the maintainer, [Hieu Nguyen Van](https://github.com/Hieunguyen00000), through GitHub.
 
 You should receive an acknowledgement as soon as the maintainer can review the report. Please include the affected version, a clear description, and steps or a proof of concept if you have them.

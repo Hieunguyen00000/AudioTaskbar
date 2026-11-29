@@ -3,7 +3,7 @@
 Diorama thời tiết sống, vẽ ngay trên nền thanh taskbar Windows 11.
 Hiệu ứng nằm **phía sau** icon — Start, Search, ứng dụng và khay hệ thống vẫn sắc nét, bấm bình thường.
 
-[![Release](https://img.shields.io/github/v/release/Hieunguyen00000/AudioTaskbar?color=2ec98c)](https://github.com/Hieunguyen00000/AudioTaskbar/releases/latest)
+[![Release](https://img.shields.io/github/v/release/Hieunguyen00000/HalcyonTaskbar?color=2ec98c)](https://github.com/Hieunguyen00000/HalcyonTaskbar/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 ![Platform](https://img.shields.io/badge/Windows-11%20x64-111827)
 
@@ -29,7 +29,7 @@ Hiệu ứng nằm **phía sau** icon — Start, Search, ứng dụng và khay h
 
 Windows 11 64-bit. Không cần quyền Administrator, không cần cài .NET.
 
-1. Tải từ [Release mới nhất](https://github.com/Hieunguyen00000/AudioTaskbar/releases/latest):
+1. Tải từ [Release mới nhất](https://github.com/Hieunguyen00000/HalcyonTaskbar/releases/latest):
    - **`AudioTaskbar.exe`** — bản portable, double-click là chạy; hoặc
    - **`AudioTaskbar-Setup-5.4.3.exe`** — bộ cài theo user (shortcut, tùy chọn khởi động cùng Windows).
 2. Tìm icon **Halcyon Taskbar** ở khay hệ thống (gần đồng hồ, đôi khi nằm trong mũi tên overflow).

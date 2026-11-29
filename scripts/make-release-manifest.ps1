@@ -8,7 +8,7 @@ param(
     [Parameter(Mandatory = $true)][string]$ExePath,
     [string]$SetupPath,
     [string]$OutDir = "installer-output",
-    [string]$Repo = "Hieunguyen00000/AudioTaskbar",
+    [string]$Repo = "Hieunguyen00000/HalcyonTaskbar",
     [string]$BaseUrl,
     [string]$Notes = ""
 )

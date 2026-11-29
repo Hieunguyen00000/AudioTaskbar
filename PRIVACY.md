@@ -46,8 +46,8 @@ Open-Meteo sees the coordinates (or city name) you configured or that were obtai
 
 **Where (portable / NSIS only):**
 
-- `https://api.github.com/repos/Hieunguyen00000/AudioTaskbar/releases/latest`
-- `https://github.com/Hieunguyen00000/AudioTaskbar/releases/download/...` (the published `AudioTaskbar.exe` or Setup, plus `latest.json` / `SHA256SUMS.txt` when used)
+- `https://api.github.com/repos/Hieunguyen00000/HalcyonTaskbar/releases/latest`
+- `https://github.com/Hieunguyen00000/HalcyonTaskbar/releases/download/...` (the published `AudioTaskbar.exe` or Setup, plus `latest.json` / `SHA256SUMS.txt` when used)
 
 GitHub sees a normal HTTPS request (including a short `AudioTaskbar-Updater/...` user-agent). No GitHub account is required and no token is sent.
 

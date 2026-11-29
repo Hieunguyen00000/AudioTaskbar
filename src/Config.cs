@@ -104,8 +104,20 @@ public sealed class AppConfig
     public bool AutoUpdateEnabled { get; set; } = true;
     /// <summary>Download, verify (SHA-256) and install a newer release silently, then relaunch.</summary>
     public bool AutoUpdateSilentInstall { get; set; } = true;
+    /// <summary>Current GitHub Releases repository after the rename from <see cref="LegacyUpdateRepo"/>.</summary>
+    public const string OfficialUpdateRepo = "Hieunguyen00000/HalcyonTaskbar";
+    /// <summary>
+    /// Previous GitHub repository name. GitHub 301-redirects the old path, so already-installed
+    /// builds that still have this value saved keep updating; <see cref="Normalize"/> and
+    /// <see cref="ConfigStore.Load"/> also rewrite it to <see cref="OfficialUpdateRepo"/>.
+    /// </summary>
+    public const string LegacyUpdateRepo = "Hieunguyen00000/AudioTaskbar";
     /// <summary>GitHub "owner/repo" whose public Releases feed the updater (must be public for anonymous users).</summary>
-    public string UpdateRepo { get; set; } = "Hieunguyen00000/AudioTaskbar";
+    public string UpdateRepo { get; set; } = OfficialUpdateRepo;
+
+    public static bool IsLegacyUpdateRepo(string? repo)
+        => string.Equals((repo ?? "").Trim().Trim('/'), LegacyUpdateRepo, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>Optional static latest.json manifest URL; overrides the GitHub Releases API when set.</summary>
     public string UpdateFeedUrl { get; set; } = "";
 
@@ -238,7 +250,8 @@ public sealed class AppConfig
         Opacity = float.IsFinite(Opacity) ? Opacity : 0.52f;
         BackdropOpacity = float.IsFinite(BackdropOpacity) ? BackdropOpacity : 1f;
         UpdateRepo = (UpdateRepo ?? "").Trim().Trim('/');
-        if (UpdateRepo.Length == 0 || UpdateRepo.Count(c => c == '/') != 1) UpdateRepo = "Hieunguyen00000/AudioTaskbar";
+        if (UpdateRepo.Length == 0 || UpdateRepo.Count(c => c == '/') != 1 || IsLegacyUpdateRepo(UpdateRepo))
+            UpdateRepo = OfficialUpdateRepo;
         UpdateFeedUrl = (UpdateFeedUrl ?? "").Trim();
         Season = Seasons.NormalizeMode(Season);
         // Legacy v5.4 switches fold into the dropdowns (idempotent, so it also fixes hand-edited files).
@@ -492,7 +505,8 @@ public static class ConfigStore
                 return fresh;
             }
             cfg = parsed ?? new AppConfig { ConfigVersion = AppConfig.CurrentConfigVersion };
-            if (cfg.ConfigVersion < AppConfig.CurrentConfigVersion)
+            bool rewrite = cfg.ConfigVersion < AppConfig.CurrentConfigVersion;
+            if (rewrite)
             {
                 // v5.1 one-time migration: the train now crosses in 1 minute (was 25), and the
                 // 30-minute day/night cycle is on by default.
@@ -501,6 +515,12 @@ public static class ConfigStore
                 if (cfg.ConfigVersion < 55) MigrateToV55(cfg);
                 if (cfg.ConfigVersion < 56) MigrateToV56(cfg);
                 cfg.ConfigVersion = AppConfig.CurrentConfigVersion;
+            }
+            // Current-schema files may still have the pre-rename GitHub path saved as the default.
+            if (AppConfig.IsLegacyUpdateRepo(cfg.UpdateRepo))
+                rewrite = true;
+            if (rewrite)
+            {
                 cfg.Normalize();
                 try { Save(path, cfg); } catch { }
             }
