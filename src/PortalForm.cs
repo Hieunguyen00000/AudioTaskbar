@@ -87,7 +87,7 @@ internal sealed class PortalForm : Form
         _p = Palette.Current();
         s_palette = _p;
         PromptUnsaved = DefaultPrompt;
-        Text = "Audio Taskbar";
+        Text = S.AppName;
         // v5.5: the panel is built in the language of the host's config; a later change retranslates it in place (ApplyLanguage).
         Lang.Set(host.Config.Language);
         _shownLang = Lang.Current;
@@ -675,7 +675,7 @@ internal sealed class PortalForm : Form
         var icon = _headerIcon = new PictureBox { Size = new Size(40, 40), SizeMode = PictureBoxSizeMode.Zoom, Margin = new Padding(0, 2, 10, 0) };
         try { icon.Image = Icon.ExtractAssociatedIcon(Application.ExecutablePath)?.ToBitmap(); } catch { }
         t.Controls.Add(icon, 0, 0); t.SetRowSpan(icon, 2);
-        var title = new Label { Text = "Audio Taskbar", AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), ForeColor = _p.Text, Margin = new Padding(0, 0, 0, 0) };
+        var title = Bind(new Label { AutoSize = true, Font = new Font("Segoe UI Semibold", 15f), ForeColor = _p.Text, Margin = new Padding(0, 0, 0, 0) }, () => S.AppName);
         var ver = new Pill { Text = "v" + AutoUpdater.AppVersion(), Fill = _p.Accent, TextColor = Color.White, Margin = new Padding(8, 8, 0, 0) };
         var titleRow = _headerTitle = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = _p.Back, Margin = Padding.Empty };
         titleRow.Controls.Add(title); titleRow.Controls.Add(ver);
@@ -1106,6 +1106,7 @@ internal sealed class PortalForm : Form
     /// <summary>Texts of the controls created as fields (before the cards that hold them are built).</summary>
     private void BindFieldTexts()
     {
+        Bind(this, () => S.AppName);
         Bind(_train, () => S.CheckOn);
         Bind(_plane, () => S.CheckOn);
         Bind(_traffic, () => S.CheckVehicles);
@@ -1245,7 +1246,7 @@ internal sealed class PortalForm : Form
         {
             if (_syncing) return;
             try { AutoStart.Set(_autostart.Checked, Application.ExecutablePath); }
-            catch (Exception ex) { MessageBox.Show(this, S.AutostartFailed(ex.Message), "Audio Taskbar"); }
+            catch (Exception ex) { MessageBox.Show(this, S.AutostartFailed(ex.Message), S.AppName); }
             SyncFromHost();
         };
         _autoUpdate.CheckedChanged += (_, _) => Apply(c => c.AutoUpdateEnabled = _autoUpdate.Checked);
@@ -1430,7 +1431,7 @@ internal sealed class PortalForm : Form
 
     private UnsavedChoice DefaultPrompt()
     {
-        var r = MessageBox.Show(this, S.UnsavedPrompt, "Audio Taskbar", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
+        var r = MessageBox.Show(this, S.UnsavedPrompt, S.AppName, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
         return r switch { DialogResult.Yes => UnsavedChoice.Save, DialogResult.No => UnsavedChoice.Discard, _ => UnsavedChoice.Cancel };
     }
 

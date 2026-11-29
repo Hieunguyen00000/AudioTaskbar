@@ -2,7 +2,7 @@ namespace AudioTaskbar;
 
 internal static class Program
 {
-    private const string MutexName = "Local\\Hieunv1.AudioTaskbar.Singleton";
+    internal const string MutexName = "Local\\Hieunv1.AudioTaskbar.Singleton";
     /// <summary>v5.3: set by a second launch so the running instance brings its portal forward.</summary>
     public const string ShowPortalEventName = "Local\\AudioTaskbar.Cmd.ShowPortal";
 
@@ -89,7 +89,7 @@ internal static class Program
             {
                 MessageBox.Show(
                     S.CrashMessage(ex.Message),
-                    "Audio Taskbar",
+                    S.AppName,
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
             catch { /* headless */ }

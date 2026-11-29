@@ -1,6 +1,6 @@
 # Privacy policy
 
-Audio Taskbar is a local Windows desktop app. It does **not** create user accounts, show advertising, or collect analytics, telemetry, crash reports, or usage statistics. Nothing is uploaded to a server operated by the maintainer.
+Halcyon Taskbar is a local Windows desktop app. It does **not** create user accounts, show advertising, or collect analytics, telemetry, crash reports, or usage statistics. Nothing is uploaded to a server operated by the maintainer.
 
 The only network activity is described below. You can limit or disable each of these features.
 
@@ -24,7 +24,7 @@ These services see your public IP address in the ordinary way any HTTPS request 
 
 ## 2. Weather and geocoding (Open-Meteo)
 
-**When:** Audio Taskbar fetches a weather forecast so the taskbar diorama can follow real conditions (and so the optional weather HUD can show the temperature). This runs at startup and then on a timer (`weatherRefreshMinutes`, default 15 minutes).
+**When:** Halcyon Taskbar fetches a weather forecast so the taskbar diorama can follow real conditions (and so the optional weather HUD can show the temperature). This runs at startup and then on a timer (`weatherRefreshMinutes`, default 15 minutes).
 
 **Where:**
 
@@ -40,7 +40,7 @@ Open-Meteo sees the coordinates (or city name) you configured or that were obtai
 
 ## 3. Update checks (GitHub Releases) — portable and NSIS installer editions only
 
-**Microsoft Store edition:** if you installed Audio Taskbar from the Microsoft Store, the app does **not** contact GitHub to check for or download updates. Updates are delivered exclusively through the Microsoft Store (Windows checks for package updates on its usual schedule). There is no in-app GitHub updater in that edition.
+**Microsoft Store edition:** if you installed Halcyon Taskbar from the Microsoft Store, the app does **not** contact GitHub to check for or download updates. Updates are delivered exclusively through the Microsoft Store (Windows checks for package updates on its usual schedule). There is no in-app GitHub updater in that edition.
 
 **Portable / NSIS installer editions:** if automatic updates are enabled (default: `autoUpdateEnabled: true`), the app checks for a newer release about 10 seconds after start and then every 6 hours. You can also click **Check for updates**. If silent install is also on (default: `autoUpdateSilentInstall: true`) and a newer signed checksum-verified release exists, the app may download and install it, then relaunch.
 

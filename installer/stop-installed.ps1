@@ -68,5 +68,5 @@ if (Get-InstalledCopies) {
     Write-Host "Warning: AudioTaskbar is still running from the install folder."
     exit 1
 }
-Write-Host "Audio Taskbar has exited cleanly."
+Write-Host "Halcyon Taskbar has exited cleanly."
 exit 0

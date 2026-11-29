@@ -1,6 +1,6 @@
 $procs = Get-Process -Name AudioTaskbar -ErrorAction SilentlyContinue
 if (-not $procs) {
-    Write-Host "Audio Taskbar khong dang chay."
+    Write-Host "Halcyon Taskbar khong dang chay."
     exit 0
 }
 # Ask the app to exit cleanly first: it detaches TaskbarTap.dll from Explorer.
@@ -27,4 +27,4 @@ if ($left) {
     $left = Get-Process -Name AudioTaskbar -ErrorAction SilentlyContinue
     if ($left) { $left | Stop-Process -Force }
 }
-Write-Host "Da tat Audio Taskbar."
+Write-Host "Da tat Halcyon Taskbar."

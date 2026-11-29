@@ -6,7 +6,7 @@ Privacy policy URL:
 https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
 ```
 
-Store ID: `9PMQLC03S8Z6` · Display name: `Audio Taskbar` · Publisher: `Hubert Nguyen`
+Store ID: `9PMQLC03S8Z6` · Display name: `Halcyon Taskbar` · Publisher: `Hubert Nguyen`
 
 Upload the package `AudioTaskbar_5.4.3.0_x64.msix` on the Packages page, and the 300×300 tile `packaging/msix/StoreListing/StoreTile300x300.png` in Store logos (1:1 App tile icon). Desktop screenshots must be PNG, 1366×768 or larger.
 
@@ -22,7 +22,7 @@ Diorama thời tiết sống trên thanh taskbar Windows 11: cảnh vùng miền
 
 ## Description (English)
 
-Audio Taskbar turns the Windows 11 taskbar into a small living scene.
+Halcyon Taskbar turns the Windows 11 taskbar into a small living scene.
 
 It paints a regional weather diorama behind the taskbar icons — trains, harbour lights, rain, snow, and a day-to-night cycle — while keeping the icons, Start button, and system tray fully clickable. The app can follow live weather (Open-Meteo) or a manual preview, and an optional audio visualizer can react to system playback.
 
@@ -36,11 +36,11 @@ Highlights:
 
 Updates for the Microsoft Store edition are delivered exclusively through the Microsoft Store. A privacy policy is published at https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
 
-Audio Taskbar is a Windows 11 desktop companion. It does not replace Explorer or take over the shell. If the behind-icon effect cannot be applied, the app automatically falls back to a safe overlay that never modifies Explorer.
+Halcyon Taskbar is a Windows 11 desktop companion. It does not replace Explorer or take over the shell. If the behind-icon effect cannot be applied, the app automatically falls back to a safe overlay that never modifies Explorer.
 
 ## Description (Tiếng Việt)
 
-Audio Taskbar biến thanh taskbar Windows 11 thành một cảnh nhỏ đang sống.
+Halcyon Taskbar biến thanh taskbar Windows 11 thành một cảnh nhỏ đang sống.
 
 Ứng dụng vẽ diorama thời tiết theo vùng miền phía sau các icon trên taskbar — tàu hoả, đèn cảng, mưa, tuyết, chu kỳ ngày–đêm — trong khi icon, nút Start và khay hệ thống vẫn bấm bình thường. Có thể theo thời tiết thật (Open-Meteo) hoặc xem trước thủ công, và bật visualizer theo nhạc hệ thống nếu muốn.
 
@@ -54,7 +54,7 @@ Audio Taskbar biến thanh taskbar Windows 11 thành một cảnh nhỏ đang s�
 
 Bản Microsoft Store chỉ nhận cập nhật qua Microsoft Store. Chính sách quyền riêng tư: https://github.com/Hieunguyen00000/AudioTaskbar/blob/main/PRIVACY.md
 
-Audio Taskbar là ứng dụng đồng hành cho Windows 11; không thay Explorer hay chiếm shell. Nếu không gắn được hiệu ứng phía sau icon, ứng dụng tự chuyển sang chế độ overlay an toàn và không chỉnh Explorer.
+Halcyon Taskbar là ứng dụng đồng hành cho Windows 11; không thay Explorer hay chiếm shell. Nếu không gắn được hiệu ứng phía sau icon, ứng dụng tự chuyển sang chế độ overlay an toàn và không chỉnh Explorer.
 
 ---
 
@@ -70,7 +70,7 @@ If that helper cannot be loaded into Explorer, the app automatically falls back 
 
 ## Notes for certification testers (English)
 
-Thank you for reviewing Audio Taskbar (Win32 packaged as MSIX, runFullTrust).
+Thank you for reviewing Halcyon Taskbar (Win32 packaged as MSIX, runFullTrust).
 
 What the app does:
 - After launch, a diorama is drawn along the Windows 11 taskbar. Icons, Start, and the system tray stay clickable.
@@ -83,7 +83,7 @@ Behind-icon mode:
 - The Store build never kills explorer.exe. If the taskbar window is missing and no Explorer process is running, it may start explorer.exe once.
 
 How to test quickly:
-1. Install and launch Audio Taskbar. The control portal should appear (unless started from the startup task).
+1. Install and launch Halcyon Taskbar. The control portal should appear (unless started from the startup task).
 2. Confirm the diorama is visible on the taskbar and icons remain clickable.
 3. Press F8 to turn the effect off and on.
 4. Optionally change region / weather preview in the portal; changes apply live.

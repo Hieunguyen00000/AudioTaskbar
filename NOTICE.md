@@ -1,6 +1,6 @@
 # License notes (TaskbarTap / XAML TAP)
 
-Audio Taskbar's managed app and the native `TaskbarTap.dll` are original
+Halcyon Taskbar's managed app and the native `TaskbarTap.dll` are original
 code written for this project.
 
 The XAML-diagnostics approach (InitializeXamlDiagnosticsEx + a TAP

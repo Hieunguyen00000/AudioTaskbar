@@ -111,7 +111,7 @@ if (-not (Test-Path $tap)) {
 $version = Get-AppVersion
 $packageVersion = "$version.0"
 $msixName = "AudioTaskbar_${packageVersion}_x64.msix"
-Write-Host "Packaging Audio Taskbar $packageVersion (Store build, win-x64, not single-file)..."
+Write-Host "Packaging Halcyon Taskbar $packageVersion (Store build, win-x64, not single-file)..."
 
 # --- publish (not single-file; TaskbarTap.dll must remain a loose PE in the package) ---
 $publishDir = Join-Path $root "packaging\msix\publish"
@@ -177,7 +177,7 @@ if ($SignTestCert) {
     $pwd = ConvertTo-SecureString $pwdPlain -AsPlainText -Force
     if (-not (Test-Path $pfx)) {
         Write-Host "Creating a local code-signing test certificate (not for Store upload)..."
-        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Audio Taskbar Test" -CertStoreLocation Cert:\CurrentUser\My -HashAlgorithm SHA256 -KeyExportPolicy Exportable
+        $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject "CN=Halcyon Taskbar Test" -CertStoreLocation Cert:\CurrentUser\My -HashAlgorithm SHA256 -KeyExportPolicy Exportable
         Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $pwd | Out-Null
         Export-Certificate -Cert $cert -FilePath $cer | Out-Null
         Write-Host "Test cert exported to $cer - import it as Trusted People / Trusted Root on this machine to sideload."

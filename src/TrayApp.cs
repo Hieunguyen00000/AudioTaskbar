@@ -116,7 +116,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         {
             Icon = _icon ?? SystemIcons.Application,
             Visible = true,
-            Text = "Audio Taskbar (F8)"
+            Text = S.AppName + " (F8)"
         };
         _tray.ContextMenuStrip = BuildMenu();
         _tray.BalloonTipClicked += (_, _) => ShowPortal();
@@ -716,7 +716,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     {
         try
         {
-            _tray.BalloonTipTitle = "Audio Taskbar";
+            _tray.BalloonTipTitle = S.AppName;
             _tray.BalloonTipText = text;
             _tray.BalloonTipIcon = ToolTipIcon.Info;
             _tray.ShowBalloonTip(1600);
@@ -837,7 +837,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             RegisterConfiguredHotkey();
             ApplyLanguage();
             Log("Config reloaded. preview=" + cfg.WeatherPreview + " hotkey=" + cfg.Hotkey + " language=" + cfg.Language);
-            if (notify) _tray.ShowBalloonTip(1200, "Audio Taskbar", S.BalloonReloaded, ToolTipIcon.None);
+            if (notify) _tray.ShowBalloonTip(1200, S.AppName, S.BalloonReloaded, ToolTipIcon.None);
         }
         catch (Exception ex)
         {
@@ -1498,7 +1498,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
                 : "";
             string state = _paused ? S.TipOff : S.TipOn;
             string hk = _hotkeyRegistered ? _hotkeyDisplay : (_hotkeyDisplay + "?");
-            _tray.Text = TrimTip($"Audio Taskbar {state} ({hk})" + weather + (_cfg.EffectiveWeather != "live" ? " [" + S.Weather(_cfg.EffectiveWeather) + "]" : ""));
+            _tray.Text = TrimTip($"{S.AppName} {state} ({hk})" + weather + (_cfg.EffectiveWeather != "live" ? " [" + S.Weather(_cfg.EffectiveWeather) + "]" : ""));
         }
         catch { }
         RaiseStateChanged();

@@ -125,6 +125,12 @@ internal static class UiFonts
 /// </summary>
 internal static class S
 {
+    /// <summary>
+    /// User-visible product name, the same in every language. Internal ids (exe name, AppData folder,
+    /// mutex, MSIX identity, update asset names) stay AudioTaskbar so existing installs keep working.
+    /// </summary>
+    public const string AppName = "Halcyon Taskbar";
+
     // ---- general ----
     public static string StatusOn => Get();
     public static string StatusOff => Get();
@@ -397,8 +403,8 @@ internal static class S
         [nameof(TrayWeatherFollowsRegion)] = new[] { "Thời tiết theo khu vực đã chọn", "Weather of the chosen region", "選んだ地域の天気を使う", "使用所选地区的天气" },
         [nameof(TipOn)] = new[] { "BẬT", "ON", "オン", "开" },
         [nameof(TipOff)] = new[] { "TẮT", "OFF", "オフ", "关" },
-        [nameof(BalloonUpdated)] = new[] { "Đã cập nhật lên Audio Taskbar v{0}", "Updated to Audio Taskbar v{0}", "Audio Taskbar v{0} に更新しました", "已更新到 Audio Taskbar v{0}" },
-        [nameof(BalloonNewVersion)] = new[] { "Có bản mới Audio Taskbar v{0} — mở bảng điều khiển để cập nhật.", "Audio Taskbar v{0} is available — open the control panel to update.", "Audio Taskbar v{0} が公開されています。コントロール パネルから更新できます。", "Audio Taskbar v{0} 已发布，请打开控制面板进行更新。" },
+        [nameof(BalloonUpdated)] = new[] { "Đã cập nhật lên Halcyon Taskbar v{0}", "Updated to Halcyon Taskbar v{0}", "Halcyon Taskbar v{0} に更新しました", "已更新到 Halcyon Taskbar v{0}" },
+        [nameof(BalloonNewVersion)] = new[] { "Có bản mới Halcyon Taskbar v{0} — mở bảng điều khiển để cập nhật.", "Halcyon Taskbar v{0} is available — open the control panel to update.", "Halcyon Taskbar v{0} が公開されています。コントロール パネルから更新できます。", "Halcyon Taskbar v{0} 已发布，请打开控制面板进行更新。" },
         [nameof(BalloonStoreNoManual)] = new[] { "{0} — không cần kiểm tra thủ công.", "{0} — no need to check by hand.", "{0}。手動で確認する必要はありません。", "{0}，无需手动检查。" },
         [nameof(BalloonEffectOff)] = new[] { "Đã tắt hiệu ứng ({0})", "Effects off ({0})", "エフェクトをオフにしました（{0}）", "已关闭效果（{0}）" },
         [nameof(BalloonEffectOn)] = new[] { "Đã bật hiệu ứng ({0})", "Effects on ({0})", "エフェクトをオンにしました（{0}）", "已开启效果（{0}）" },
@@ -407,10 +413,10 @@ internal static class S
         [nameof(BalloonReloaded)] = new[] { "Đã tải lại cấu hình.", "Settings reloaded.", "設定を再読み込みしました。", "已重新加载设置。" },
         [nameof(CrashMessage)] = new[]
         {
-            "Audio Taskbar gặp lỗi và đã dừng.\n\n{0}\n\nXem log: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
-            "Audio Taskbar ran into an error and stopped.\n\n{0}\n\nLog: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
-            "Audio Taskbar でエラーが発生したため停止しました。\n\n{0}\n\nログ: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
-            "Audio Taskbar 出错并已停止。\n\n{0}\n\n日志：%LOCALAPPDATA%\\AudioTaskbar\\app.log"
+            "Halcyon Taskbar gặp lỗi và đã dừng.\n\n{0}\n\nXem log: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
+            "Halcyon Taskbar ran into an error and stopped.\n\n{0}\n\nLog: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
+            "Halcyon Taskbar でエラーが発生したため停止しました。\n\n{0}\n\nログ: %LOCALAPPDATA%\\AudioTaskbar\\app.log",
+            "Halcyon Taskbar 出错并已停止。\n\n{0}\n\n日志：%LOCALAPPDATA%\\AudioTaskbar\\app.log"
         },
 
         [nameof(StageChecking)] = new[] { "Đang kiểm tra…", "Checking…", "確認しています…", "正在检查…" },
@@ -434,10 +440,10 @@ internal static class S
         [nameof(UpdChecksumMismatch)] = new[] { "Tệp cập nhật bị hỏng hoặc bị thay đổi (SHA-256 không khớp) — đã hủy cập nhật.", "The update file is damaged or was changed (SHA-256 mismatch) — the update was canceled.", "アップデート ファイルが破損しているか改ざんされています（SHA-256 が一致しません）。更新を中止しました。", "更新文件已损坏或被篡改（SHA-256 不匹配），已取消更新。" },
         [nameof(StoreStartupDisabled)] = new[]
         {
-            "Windows đã tắt 'Khởi động cùng Windows' cho Audio Taskbar. Hãy bật lại trong Cài đặt → Ứng dụng → Khởi động (hoặc Trình quản lý tác vụ → Khởi động) rồi thử lần nữa.",
-            "Windows turned off 'Start with Windows' for Audio Taskbar. Turn it back on in Settings → Apps → Startup (or Task Manager → Startup apps), then try again.",
-            "Windows によって Audio Taskbar の「Windows の起動時に開始」がオフになっています。設定 → アプリ → スタートアップ（またはタスク マネージャー → スタートアップ アプリ）でオンに戻してから、もう一度お試しください。",
-            "Windows 已关闭 Audio Taskbar 的“随 Windows 启动”。请在“设置 → 应用 → 启动”（或“任务管理器 → 启动应用”）中重新开启，然后重试。"
+            "Windows đã tắt 'Khởi động cùng Windows' cho Halcyon Taskbar. Hãy bật lại trong Cài đặt → Ứng dụng → Khởi động (hoặc Trình quản lý tác vụ → Khởi động) rồi thử lần nữa.",
+            "Windows turned off 'Start with Windows' for Halcyon Taskbar. Turn it back on in Settings → Apps → Startup (or Task Manager → Startup apps), then try again.",
+            "Windows によって Halcyon Taskbar の「Windows の起動時に開始」がオフになっています。設定 → アプリ → スタートアップ（またはタスク マネージャー → スタートアップ アプリ）でオンに戻してから、もう一度お試しください。",
+            "Windows 已关闭 Halcyon Taskbar 的“随 Windows 启动”。请在“设置 → 应用 → 启动”（或“任务管理器 → 启动应用”）中重新开启，然后重试。"
         },
         [nameof(StoreStartupFailed)] = new[] { "Không bật được khởi động cùng Windows (trạng thái: {0}).", "Couldn't turn on Start with Windows (state: {0}).", "「Windows の起動時に開始」をオンにできませんでした（状態: {0}）。", "无法开启“随 Windows 启动”（状态：{0}）。" },
         [nameof(CityNotFound)] = new[] { "Không tìm thấy thành phố: {0}", "City not found: {0}", "都市が見つかりません: {0}", "找不到城市：{0}" },

@@ -1,6 +1,6 @@
-# Kiến trúc Audio Taskbar v5.2.0
+# Kiến trúc Halcyon Taskbar v5.2.0
 
-Audio Taskbar gồm hai phần:
+Halcyon Taskbar gồm hai phần:
 
 1. **Host managed** — `AudioTaskbar.exe`, .NET 8, WinForms + GDI+. Vẽ diorama, quản lý khay hệ thống, hotkey, thời tiết, và điều khiển lớp nền taskbar.
 2. **Native TAP** — `TaskbarTap.dll` (C++), được host nhúng như embedded resource rồi trích ra `%LOCALAPPDATA%\AudioTaskbar\TaskbarTap.dll`. Windows tự nạp DLL vào `explorer.exe` qua API XAML Diagnostics.
@@ -157,7 +157,7 @@ v4 đặt `mode: "diorama"` và tắt audio để tiết CPU/RAM; bật lại b�
 
 ## So sánh với Windhawk Windows 11 Taskbar Styler
 
-| | Windhawk Taskbar Styler | Audio Taskbar v4 |
+| | Windhawk Taskbar Styler | Halcyon Taskbar v4 |
 |--|--|--|
 | Cài đặt thêm | Cần Windhawk (thường cần admin) + mod | Không; DLL đi kèm / embed trong exe |
 | Cơ chế | XAML Diagnostics TAP trong `explorer.exe` | Cùng họ API, tự viết clean-room |
@@ -167,4 +167,4 @@ v4 đặt `mode: "diorama"` và tắt audio để tiết CPU/RAM; bật lại b�
 | Xung đột | Chỉ 1 consumer XAML Diagnostics tại một thời điểm | Cùng giới hạn đó |
 | Mã nguồn | Mods GPL-3.0 | Không sao chép mã Windhawk / TranslucentTB (xem `NOTICE.md`) |
 
-Audio Taskbar **không** thay thế Windhawk: không có bộ chọn style tùy ý, không chỉnh màu từng phần taskbar ngoài việc làm nền trong suốt. Bù lại, không cần cài thêm công cụ và chỉ chạm đúng hai element nền.
+Halcyon Taskbar **không** thay thế Windhawk: không có bộ chọn style tùy ý, không chỉnh màu từng phần taskbar ngoài việc làm nền trong suốt. Bù lại, không cần cài thêm công cụ và chỉ chạm đúng hai element nền.

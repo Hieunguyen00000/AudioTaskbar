@@ -185,7 +185,7 @@ jobs:
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          ./scripts/make-release-manifest.ps1 -Version $v -ExePath release/AudioTaskbar.exe -SetupPath "installer-output/AudioTaskbar-Setup-$v.exe" -OutDir installer-output -Repo "${{ github.repository }}" -Notes "Audio Taskbar v$v"
+          ./scripts/make-release-manifest.ps1 -Version $v -ExePath release/AudioTaskbar.exe -SetupPath "installer-output/AudioTaskbar-Setup-$v.exe" -OutDir installer-output -Repo "${{ github.repository }}" -Notes "Halcyon Taskbar v$v"
 
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'pull_request'
@@ -201,7 +201,7 @@ jobs:
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          name: Audio Taskbar ${{ github.ref_name }}
+          name: Halcyon Taskbar ${{ github.ref_name }}
           generate_release_notes: true
           files: |
             release/AudioTaskbar.exe

@@ -50,7 +50,7 @@ public class StorePackagingTests
 
         var props = doc.Root.Element(Ns + "Properties")!;
         Assert.Equal("Hubert Nguyen", props.Element(Ns + "PublisherDisplayName")!.Value);
-        Assert.Equal("Audio Taskbar", props.Element(Ns + "DisplayName")!.Value);
+        Assert.Equal("Halcyon Taskbar", props.Element(Ns + "DisplayName")!.Value);
 
         var family = doc.Root.Element(Ns + "Dependencies")!.Element(Ns + "TargetDeviceFamily")!;
         Assert.Equal("Windows.Desktop", (string?)family.Attribute("Name"));
@@ -68,7 +68,7 @@ public class StorePackagingTests
         var task = doc.Descendants(Desktop + "StartupTask").Single();
         Assert.Equal("AudioTaskbarStartup", (string?)task.Attribute("TaskId"));
         Assert.Equal("false", (string?)task.Attribute("Enabled"));
-        Assert.Equal("Audio Taskbar", (string?)task.Attribute("DisplayName"));
+        Assert.Equal("Halcyon Taskbar", (string?)task.Attribute("DisplayName"));
     }
 
     [Fact]

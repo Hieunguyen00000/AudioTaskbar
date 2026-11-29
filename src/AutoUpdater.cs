@@ -500,8 +500,24 @@ internal static class AutoStart
 {
     public const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string ValueName = "AudioTaskbar";
+    public const string StartupShortcutName = "Halcyon Taskbar.lnk";
+    public const string LegacyStartupShortcutName = "Audio Taskbar.lnk";
 
     public static string Command(string exePath) => "\"" + exePath + "\" --minimized";
+
+    internal static void DeleteStartupShortcuts()
+    {
+        var dir = Environment.GetFolderPath(Environment.SpecialFolder.Startup);
+        foreach (var name in new[] { StartupShortcutName, LegacyStartupShortcutName })
+        {
+            try
+            {
+                var lnk = Path.Combine(dir, name);
+                if (File.Exists(lnk)) File.Delete(lnk);
+            }
+            catch { }
+        }
+    }
 
     public static bool IsEnabled()
     {
@@ -533,13 +549,8 @@ internal static class AutoStart
         else if (k.GetValue(ValueName) is not null) k.DeleteValue(ValueName, throwOnMissingValue: false);
         if (!enabled)
         {
-            // legacy scripts\enable-autostart.ps1 shortcut
-            try
-            {
-                var lnk = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Startup), "Audio Taskbar.lnk");
-                if (File.Exists(lnk)) File.Delete(lnk);
-            }
-            catch { }
+            // Startup-folder shortcuts from scripts\enable-autostart.ps1 (current and pre-rename names).
+            DeleteStartupShortcuts();
         }
     }
 }

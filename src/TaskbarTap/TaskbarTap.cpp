@@ -1,5 +1,5 @@
 // TaskbarTap.cpp
-// Clean-room helper for Audio Taskbar (v2 protocol since 5.1.1: persistent, reusable).
+// Clean-room helper for Halcyon Taskbar (v2 protocol since 5.1.1: persistent, reusable).
 // Uses the documented XAML Diagnostics API (xamlom.h / InitializeXamlDiagnosticsEx)
 // to make the Windows 11 taskbar background fill transparent.
 //

@@ -4,7 +4,7 @@ Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 **Status (November 2026 — pending approval):** we have applied to the [SignPath Foundation](https://signpath.org/) open-source program. Until that application is approved and a signed GitHub Release is published, `AudioTaskbar.exe`, `TaskbarTap.dll` and `AudioTaskbar-Setup-*.exe` are **not yet Authenticode-signed**. Windows 11 Smart App Control and SmartScreen may still treat downloads as an unknown publisher. This page will be updated once the first signed release ships.
 
-> **Tiếng Việt:** Audio Taskbar đang xin chữ ký số miễn phí của SignPath Foundation. Khi được duyệt, mỗi bản phát hành trên GitHub Releases sẽ được ký bằng chứng chỉ của SignPath Foundation (người phát hành hiện trên Windows là *SignPath Foundation*). Cho đến lúc đó file tải về vẫn chưa có chữ ký Authenticode.
+> **Tiếng Việt:** Halcyon Taskbar đang xin chữ ký số miễn phí của SignPath Foundation. Khi được duyệt, mỗi bản phát hành trên GitHub Releases sẽ được ký bằng chứng chỉ của SignPath Foundation (người phát hành hiện trên Windows là *SignPath Foundation*). Cho đến lúc đó file tải về vẫn chưa có chữ ký Authenticode.
 
 ## What will be signed
 
@@ -22,7 +22,7 @@ The private key never leaves SignPath (HSM-backed). This project does not store 
 
 `TaskbarTap.dll` is original code written for this project. It is a XAML Diagnostics TAP loaded through the documented Windows API `InitializeXamlDiagnosticsEx` (the same mechanism Visual Studio uses to inspect a XAML tree). It does **not** use `CreateRemoteThread`, process hollowing, or any other undocumented injection technique, and it does **not** attempt to bypass Windows security controls such as Smart App Control, SmartScreen, or Code Integrity.
 
-The TAP only makes the Windows 11 taskbar background fill transparent so the in-app diorama can sit behind the icons. If Smart App Control or Code Integrity refuses to load the DLL into `explorer.exe`, Audio Taskbar automatically falls back to an icon-safe UIA overlay mode and leaves Explorer untouched. See [NOTICE.md](../NOTICE.md) and [PRIVACY.md](../PRIVACY.md).
+The TAP only makes the Windows 11 taskbar background fill transparent so the in-app diorama can sit behind the icons. If Smart App Control or Code Integrity refuses to load the DLL into `explorer.exe`, Halcyon Taskbar automatically falls back to an icon-safe UIA overlay mode and leaves Explorer untouched. See [NOTICE.md](../NOTICE.md) and [PRIVACY.md](../PRIVACY.md).
 
 ## Team roles
 
@@ -54,7 +54,7 @@ Use a ZIP root (GitHub `actions/upload-artifact` zips by default). Restrict PE m
   </parameters>
   <zip-file>
     <pe-file path="TaskbarTap.dll"
-             product-name="Audio Taskbar"
+             product-name="Halcyon Taskbar"
              product-version="${version}"
              company-name="Hieunguyen00000"
              copyright="Copyright (c) 2026 Hieunguyen00000"
@@ -76,14 +76,14 @@ If SignPath compares `product-version` against the four-part `FileVersion` (`5.3
   </parameters>
   <zip-file>
     <pe-file path="AudioTaskbar.exe"
-             product-name="Audio Taskbar"
+             product-name="Halcyon Taskbar"
              company-name="Hieunguyen00000"
              copyright="Copyright (c) 2026 Hieunguyen00000"
              original-filename="AudioTaskbar.exe">
       <authenticode-sign/>
     </pe-file>
     <pe-file path="AudioTaskbar-Setup-${version}.exe"
-             product-name="Audio Taskbar"
+             product-name="Halcyon Taskbar"
              company-name="Hieunguyen00000"
              copyright="Copyright (c) 2026 Hieunguyen00000"
              original-filename="AudioTaskbar-Setup-${version}.exe">
@@ -95,4 +95,4 @@ If SignPath compares `product-version` against the four-part `FileVersion` (`5.3
 
 ## Privacy policy
 
-See [PRIVACY.md](../PRIVACY.md). Audio Taskbar does not include advertising or telemetry. It only contacts the network for optional weather/location data and for GitHub Releases updates, all of which can be limited or disabled as described there.
+See [PRIVACY.md](../PRIVACY.md). Halcyon Taskbar does not include advertising or telemetry. It only contacts the network for optional weather/location data and for GitHub Releases updates, all of which can be limited or disabled as described there.

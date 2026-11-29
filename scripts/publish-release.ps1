@@ -24,7 +24,7 @@ $csproj = Get-Content -Raw "src\AudioTaskbar.csproj"
 if ($csproj -notmatch '<Version>([0-9]+\.[0-9]+\.[0-9]+)</Version>') { throw "No <Version> in src\AudioTaskbar.csproj" }
 $version = $Matches[1]
 $tag = "v$version"
-Write-Host "== Audio Taskbar release $tag ($Repo) =="
+Write-Host "== Halcyon Taskbar release $tag ($Repo) =="
 
 if (-not (Test-Path "src\TaskbarTap\TaskbarTap.dll")) {
     Write-Host "TaskbarTap.dll missing - building it"
@@ -45,7 +45,7 @@ if ($WithSetup) {
 $out = Join-Path $root "installer-output"
 $setup = Join-Path $out "AudioTaskbar-Setup-$version.exe"
 $exe = Join-Path $root "release\AudioTaskbar.exe"
-if ([string]::IsNullOrWhiteSpace($Notes)) { $Notes = "Audio Taskbar $tag" }
+if ([string]::IsNullOrWhiteSpace($Notes)) { $Notes = "Halcyon Taskbar $tag" }
 $mArgs = @("-Version", $version, "-ExePath", $exe, "-OutDir", $out, "-Repo", $Repo, "-Notes", $Notes)
 if ($WithSetup) { $mArgs += @("-SetupPath", $setup) }
 & powershell -ExecutionPolicy Bypass -File "scripts\make-release-manifest.ps1" @mArgs
@@ -63,7 +63,7 @@ if ($gh) {
     if ($LASTEXITCODE -eq 0) {
         & gh release upload $tag @assets --repo $Repo --clobber
     } else {
-        $flags = @("--repo", $Repo, "--title", "Audio Taskbar $tag", "--notes", $Notes)
+        $flags = @("--repo", $Repo, "--title", "Halcyon Taskbar $tag", "--notes", $Notes)
         if ($Draft) { $flags += "--draft" }
         & gh release create $tag @assets @flags
     }
@@ -73,7 +73,7 @@ if ($gh) {
     $h = @{ Authorization = "Bearer $env:GITHUB_TOKEN"; Accept = "application/vnd.github+json"; "X-GitHub-Api-Version" = "2022-11-28" }
     try { $rel = Invoke-RestMethod -Headers $h "https://api.github.com/repos/$Repo/releases/tags/$tag" }
     catch {
-        $body = @{ tag_name = $tag; name = "Audio Taskbar $tag"; body = $Notes; draft = [bool]$Draft; prerelease = $false } | ConvertTo-Json
+        $body = @{ tag_name = $tag; name = "Halcyon Taskbar $tag"; body = $Notes; draft = [bool]$Draft; prerelease = $false } | ConvertTo-Json
         $rel = Invoke-RestMethod -Method Post -Headers $h -ContentType "application/json" -Body $body "https://api.github.com/repos/$Repo/releases"
     }
     foreach ($a in $assets) {

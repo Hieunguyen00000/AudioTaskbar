@@ -19,12 +19,12 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "CompanyName",      "Hieunguyen00000"
-            VALUE "FileDescription",  "Audio Taskbar XAML Backdrop Helper"
+            VALUE "FileDescription",  "Halcyon Taskbar XAML Backdrop Helper"
             VALUE "FileVersion",      "5.4.3.0"
             VALUE "InternalName",     "TaskbarTap"
             VALUE "LegalCopyright",   "Copyright (c) 2026 Hieunguyen00000"
             VALUE "OriginalFilename", "TaskbarTap.dll"
-            VALUE "ProductName",      "Audio Taskbar"
+            VALUE "ProductName",      "Halcyon Taskbar"
             VALUE "ProductVersion",   "5.4.3"
         END
     END

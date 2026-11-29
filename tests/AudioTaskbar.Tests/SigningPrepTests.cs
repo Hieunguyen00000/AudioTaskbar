@@ -107,8 +107,8 @@ public class SigningPrepTests
         var version = Prop("Version");
         Assert.Matches(@"^\d+\.\d+\.\d+$", version);
         Assert.Equal(version + ".0", Prop("FileVersion"));
-        Assert.Equal("Audio Taskbar", Prop("Product"));
-        Assert.Equal("Audio Taskbar", Prop("AssemblyTitle"));
+        Assert.Equal("Halcyon Taskbar", Prop("Product"));
+        Assert.Equal("Halcyon Taskbar", Prop("AssemblyTitle"));
         Assert.Equal("Hieunguyen00000", Prop("Company"));
         Assert.Equal("Copyright (c) 2026 Hieunguyen00000", Prop("Copyright"));
 
@@ -119,8 +119,8 @@ public class SigningPrepTests
         Assert.Contains($"PRODUCTVERSION  {comma}", rc);
         Assert.Contains($"\"FileVersion\",      \"{version}.0\"", rc);
         Assert.Contains($"\"ProductVersion\",   \"{version}\"", rc);
-        Assert.Contains("\"ProductName\",      \"Audio Taskbar\"", rc);
-        Assert.Contains("\"FileDescription\",  \"Audio Taskbar XAML Backdrop Helper\"", rc);
+        Assert.Contains("\"ProductName\",      \"Halcyon Taskbar\"", rc);
+        Assert.Contains("\"FileDescription\",  \"Halcyon Taskbar XAML Backdrop Helper\"", rc);
         Assert.Contains("\"CompanyName\",      \"Hieunguyen00000\"", rc);
         Assert.Contains("\"LegalCopyright\",   \"Copyright (c) 2026 Hieunguyen00000\"", rc);
         Assert.Contains("\"OriginalFilename\", \"TaskbarTap.dll\"", rc);
@@ -128,6 +128,12 @@ public class SigningPrepTests
 
         var nsi = File.ReadAllText(Path.Combine(root, "installer/AudioTaskbar.nsi"));
         Assert.Contains("!define APP_PUBLISHER      \"Hieunguyen00000\"", nsi);
+        Assert.Contains("!define APP_NAME           \"Halcyon Taskbar\"", nsi);
+        Assert.Contains("!define APP_NAME_SHORT     \"AudioTaskbar\"", nsi);
+        Assert.Contains("!define APP_EXE            \"AudioTaskbar.exe\"", nsi);
+        Assert.Contains("Uninstall\\AudioTaskbar\"", nsi);
+        Assert.Contains("!define RUN_VALUE          \"AudioTaskbar\"", nsi);
+        Assert.Contains("InstallDir  \"$LOCALAPPDATA\\Programs\\AudioTaskbar", nsi);
         Assert.Contains("VIAddVersionKey \"ProductName\"        \"${APP_NAME}\"", nsi);
         Assert.Contains("VIAddVersionKey \"CompanyName\"        \"${APP_PUBLISHER}\"", nsi);
         Assert.Contains("Copyright (c) 2026 ${APP_PUBLISHER}", nsi);

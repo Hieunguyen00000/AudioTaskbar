@@ -15,7 +15,7 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Audio Taskbar</DisplayName>
+    <DisplayName>Halcyon Taskbar</DisplayName>
     <PublisherDisplayName>Hubert Nguyen</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
     <Description>Living regional weather diorama for the Windows 11 taskbar.</Description>
@@ -38,7 +38,7 @@
       uap10:RuntimeBehavior="packagedClassicApp"
       uap10:TrustLevel="mediumIL">
       <uap:VisualElements
-        DisplayName="Audio Taskbar"
+        DisplayName="Halcyon Taskbar"
         Description="Living regional weather diorama for the Windows 11 taskbar."
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Square150x150Logo.png"
@@ -54,7 +54,7 @@
           <desktop:StartupTask
             TaskId="AudioTaskbarStartup"
             Enabled="false"
-            DisplayName="Audio Taskbar" />
+            DisplayName="Halcyon Taskbar" />
         </desktop:Extension>
       </Extensions>
     </Application>

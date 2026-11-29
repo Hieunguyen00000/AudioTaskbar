@@ -1,4 +1,4 @@
-﻿# Audio Taskbar — per-user NSIS installer (no admin / no UAC).
+﻿# Halcyon Taskbar — per-user NSIS installer (no admin / no UAC).
 # Version comes from -DAPP_VERSION=x.y.z (scripts/build-installer.ps1 reads src/AudioTaskbar.csproj).
 # Build:  makensis -INPUTCHARSET UTF8 installer\AudioTaskbar.nsi
 #      or scripts\build-installer.ps1
@@ -33,7 +33,8 @@ RequestExecutionLevel user
 !include "WinVer.nsh"
 !include "Sections.nsh"
 
-!define APP_NAME           "Audio Taskbar"
+!define APP_NAME           "Halcyon Taskbar"
+!define APP_NAME_LEGACY    "Audio Taskbar"
 !define APP_NAME_SHORT     "AudioTaskbar"
 !ifndef APP_VERSION
   !define APP_VERSION      "5.4.3"
@@ -187,6 +188,9 @@ Section "$(SEC_CORE)" SecCore
   WriteRegStr HKCU "${UNINST_KEY}" "URLInfoAbout" ""
   ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" $0
+  # Upgrade: drop shortcuts that still use the pre-rename display name.
+  Delete "$DESKTOP\${APP_NAME_LEGACY}.lnk"
+  Delete "$SMPROGRAMS\${APP_NAME_LEGACY}.lnk"
 SectionEnd
 
 Section "$(SEC_DESKTOP)" SecDesktop
@@ -227,6 +231,8 @@ Section "Uninstall"
 
   Delete "$DESKTOP\${APP_NAME}.lnk"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"
+  Delete "$DESKTOP\${APP_NAME_LEGACY}.lnk"
+  Delete "$SMPROGRAMS\${APP_NAME_LEGACY}.lnk"
   DeleteRegValue HKCU "${RUN_KEY}" "${RUN_VALUE}"
   DeleteRegKey HKCU "${UNINST_KEY}"
   DeleteRegKey HKCU "Software\${APP_NAME_SHORT}"

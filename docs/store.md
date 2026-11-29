@@ -1,6 +1,6 @@
 # Microsoft Store (MSIX) packaging
 
-Audio Taskbar has two distribution channels that share the same source:
+Halcyon Taskbar has two distribution channels that share the same source:
 
 | Channel | How it is built | Updates | Signing |
 |---------|-----------------|---------|---------|
@@ -18,7 +18,7 @@ These must stay in `packaging/msix/AppxManifest.xml`:
 - Package/Properties/PublisherDisplayName: `Hubert Nguyen`
 - Package Family Name: `HubertNguyen.AudioTaskbar_z52jp6qfzprfp`
 - Store ID: `9PMQLC03S8Z6`
-- Display name: `Audio Taskbar`
+- Display name: `Halcyon Taskbar`
 
 The package version uses four parts and the fourth must be `0` (for example `5.4.3.0`). `scripts/build-msix.ps1` stamps it from `<Version>` in `src/AudioTaskbar.csproj`.
 

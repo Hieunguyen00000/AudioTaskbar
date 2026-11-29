@@ -8,10 +8,10 @@ if (-not (Test-Path $exe)) {
 }
 $existing = Get-Process -Name AudioTaskbar -ErrorAction SilentlyContinue
 if ($existing) {
-    Write-Host "Audio Taskbar dang chay (PID $($existing.Id -join ', '))."
+    Write-Host "Halcyon Taskbar dang chay (PID $($existing.Id -join ', '))."
     exit 0
 }
 Start-Process -FilePath $exe -WorkingDirectory (Join-Path $root "release")
-Write-Host "Da bat Audio Taskbar tu $exe"
+Write-Host "Da bat Halcyon Taskbar tu $exe"
 Write-Host "Tim icon o khay he thong (gan dong ho) de bat/tat (F8) hoac thoat."
 Write-Host "Config/log: $env:LOCALAPPDATA\AudioTaskbar\"

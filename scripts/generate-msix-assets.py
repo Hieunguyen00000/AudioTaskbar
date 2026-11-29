@@ -80,7 +80,7 @@ def wide_tile(frames: list[Image.Image], w: int, h: int) -> Image.Image:
     if font is None:
         font = ImageFont.load_default()
     draw = ImageDraw.Draw(img)
-    text = "Audio Taskbar"
+    text = "Halcyon Taskbar"
     bbox = draw.textbbox((0, 0), text, font=font)
     tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
     tx = margin + icon_h + int(h * 0.12)
