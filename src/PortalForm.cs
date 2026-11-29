@@ -188,6 +188,10 @@ internal sealed class PortalForm : Form
     internal Button RemixButton => _remix;
     /// <summary>The "Âm thanh nền" section (header and body), for previews.</summary>
     internal Control SoundSection => _soundExp!;
+    /// <summary>The "Cài đặt" section (header and body).</summary>
+    internal Control SettingsSection => _settingsExp!;
+    /// <summary>Clickable header of the "Cài đặt" expander, for tests.</summary>
+    internal Control SettingsHeader => _settingsExp!.Controls[0];
     /// <summary>Colours a button paints its text, fill and border with right now (enabled or disabled), for the contrast tests.</summary>
     internal (Color Text, Color Fill, Color Border) ButtonColors(Button b) => ((DarkButton)b).Colors();
     internal static double Contrast(Color a, Color b)
@@ -1343,7 +1347,20 @@ internal sealed class PortalForm : Form
     private void RefitSoon()
     {
         if (!IsHandleCreated || IsDisposed) return;
-        try { BeginInvoke(new Action(() => FitToScreen(reposition: true))); } catch { }
+        // Pin the open/close header (not an older focused control further up the panel).
+        Control? header = ActiveControl is ExpanderHeader h ? h : ExpanderHeaderOf(ActiveControl);
+        try
+        {
+            BeginInvoke(new Action(() =>
+            {
+                // Decide from the current viewport, after any test/setup FitTo, and before this refit
+                // resets the stack. Only then do we pull a just-toggled header back into view.
+                bool keep = header is { IsDisposed: false, Visible: true } && ControlIsInViewport(header);
+                FitToScreen(reposition: true);
+                if (keep && header is { IsDisposed: false, Visible: true }) EnsureControlInView(header);
+            }));
+        }
+        catch { }
     }
 
     /// <summary>High DPI / small screens: never taller than the work area — scroll instead. Re-evaluated when a section opens or closes.</summary>
@@ -1365,6 +1382,9 @@ internal sealed class PortalForm : Form
         try
         {
             // Back to the natural (uncapped) layout first, so closing a section or a larger screen can shrink the window again.
+            // Measuring AutoSize height needs the stack at Y=0; the previous offset is restored after the new range is known.
+            int keepY = _scrollY;
+            Control? keepFocus = ActiveControl;
             bool wasCapped = _maxContentWidth != int.MaxValue;
             _maxContentWidth = int.MaxValue;
             AutoScroll = false;
@@ -1427,13 +1447,15 @@ internal sealed class PortalForm : Form
                 PerformLayout();
                 ShrinkToActualClient(vscroll: true);
                 _scrolling = true;
-                SetScrollY(0);
+                SetScrollY(keepY);
             }
             else
             {
                 PerformLayout();
                 ShrinkToActualClient(vscroll: false);
             }
+
+            RestoreFocusAfterFit(keepFocus);
 
             if (!reposition) return;
             if (Bottom > wa.Bottom || Top < wa.Top) Top = Math.Max(wa.Top, wa.Bottom - Height);
@@ -1481,6 +1503,57 @@ internal sealed class PortalForm : Form
     /// <summary>Last theme applied to an open combo drop-down list, for tests. Null until a list is opened in dark mode.</summary>
     internal static string? LastComboListTheme { get; set; }
     internal void ScrollContentTo(int y) => SetScrollY(y);
+
+    /// <summary>
+    /// The panel uses a custom-positioned stack instead of AutoScroll. ContainerControl must not
+    /// move the stack when focus changes (that would jump back to the top control).
+    /// </summary>
+    protected override Point ScrollToControl(Control activeControl) =>
+        _stack?.Location ?? DisplayRectangle.Location;
+
+    private void RestoreFocusAfterFit(Control? keepFocus)
+    {
+        if (!IsHandleCreated) return;
+        Control? target = keepFocus is { IsDisposed: false, Visible: true, CanFocus: true }
+            ? keepFocus
+            : ExpanderHeaderOf(keepFocus);
+        if (target is not { IsDisposed: false, Visible: true, CanFocus: true }) return;
+        if (!target.Focused) target.Focus();
+        // Do not scroll the restored control into view: the user may have wheel-scrolled away
+        // from it. FitTo already restored the offset; RefitSoon keeps the toggled header visible.
+    }
+
+    /// <summary>Header of the expander that <paramref name="c"/> lives in, if any.</summary>
+    private static Control? ExpanderHeaderOf(Control? c)
+    {
+        for (var p = c; p is not null; p = p.Parent)
+            if (p is Expander e) return e.Controls.Count > 0 ? e.Controls[0] : null;
+        return null;
+    }
+
+    private bool ControlIsInViewport(Control c)
+    {
+        if (!c.IsHandleCreated || !IsHandleCreated) return false;
+        try
+        {
+            Point inForm = PointToClient(c.PointToScreen(Point.Empty));
+            return inForm.Y + c.Height > 0 && inForm.Y < ClientSize.Height;
+        }
+        catch { return false; }
+    }
+
+    private void EnsureControlInView(Control c)
+    {
+        if (!_scrolling || _stack is null || !c.IsHandleCreated || !IsHandleCreated) return;
+        try
+        {
+            int view = ScrollViewport;
+            Point p = _stack.PointToClient(c.PointToScreen(Point.Empty));
+            if (p.Y < _scrollY) SetScrollY(p.Y);
+            else if (p.Y + c.Height > _scrollY + view) SetScrollY(p.Y + c.Height - view);
+        }
+        catch { }
+    }
     internal void HandleMouseWheel(int delta)
     {
         int lines = SystemInformation.MouseWheelScrollLines;
@@ -2144,6 +2217,8 @@ internal sealed class PortalForm : Form
             {
                 bool changed = _expanded != value;
                 _expanded = value; _content.Visible = value; _header.Open = value; _header.Margin = new Padding(0, 0, 0, value ? (int)MathF.Round(6 * _header.K) : 0);
+                // Keep focus on the header so hiding the body cannot jump it to the first control at the top.
+                if (changed && _header.IsHandleCreated && _header.CanFocus) _header.Focus();
                 if (changed) Toggled?.Invoke();
             }
         }

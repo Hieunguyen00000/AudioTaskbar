@@ -255,4 +255,63 @@ public class PortalScrollBarTests
             Assert.Equal("DarkMode_Explorer", PortalForm.LastComboListTheme);
             f.RegionBox.DroppedDown = false;
         }, screenHeight: 8000);
+
+    /// <summary>
+    /// Expanding or collapsing "Cài đặt" used to reset the custom scrollbar to Y=0, so the panel
+    /// jumped back to the top. The offset must stay (clamped to the new range) and the header stay in view.
+    /// </summary>
+    [Fact]
+    public void Toggling_settings_keeps_the_scroll_offset_and_the_header_in_view()
+        => WithPanel(1.25f, f =>
+        {
+            f.SettingsExpanded = false;
+            f.FitTo(new Rectangle(-32000, -32000, 6000, 700), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            Assert.True(f.Scrolling, "the panel must already scroll with settings closed so the jump can be seen");
+
+            var header = f.SettingsHeader;
+            Point inStack = f.Content.PointToClient(header.PointToScreen(Point.Empty));
+            int target = Math.Clamp(inStack.Y - f.ScrollViewport / 3, 1, f.ScrollMaximum);
+            f.ScrollContentTo(target);
+            Assert.True(f.ScrollY > 0, $"should start scrolled away from the top (Y={f.ScrollY})");
+            int before = f.ScrollY;
+            header.Focus();
+
+            f.SettingsExpanded = true;
+            f.FitTo(new Rectangle(-32000, -32000, 6000, 700), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+
+            Assert.True(f.SettingsExpanded);
+            Assert.True(f.Scrolling);
+            Assert.Equal(before, f.ScrollY);
+            Assert.True(HeaderInView(f, header), $"header left the viewport after expand (Y={f.ScrollY}, form-y={FormY(f, header)})");
+            AssertFocusStayedOnSection(f, header, "after expand");
+
+            f.SettingsExpanded = false;
+            f.FitTo(new Rectangle(-32000, -32000, 6000, 700), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+
+            Assert.False(f.SettingsExpanded);
+            Assert.Equal(Math.Min(before, f.ScrollMaximum), f.ScrollY);
+            Assert.True(f.ScrollY > 0, $"collapsing must not jump back to the top (Y={f.ScrollY})");
+            Assert.True(HeaderInView(f, header), $"header left the viewport after collapse (Y={f.ScrollY}, form-y={FormY(f, header)})");
+            AssertFocusStayedOnSection(f, header, "after collapse");
+        }, screenHeight: 700);
+
+    private static int FormY(PortalForm f, Control c) => f.PointToClient(c.PointToScreen(Point.Empty)).Y;
+
+    private static bool HeaderInView(PortalForm f, Control header)
+    {
+        var p = f.PointToClient(header.PointToScreen(Point.Empty));
+        return p.Y >= 0 && p.Y + Math.Min(header.Height, 8) <= f.ClientSize.Height;
+    }
+
+    private static void AssertFocusStayedOnSection(PortalForm f, Control header, string when)
+    {
+        if (f.ActiveControl is null) return;
+        bool onHeader = ReferenceEquals(f.ActiveControl, header);
+        bool inSection = f.SettingsSection.Contains(f.ActiveControl) || ReferenceEquals(f.ActiveControl, f.SettingsSection);
+        Assert.True(onHeader || inSection,
+            $"focus jumped {when} to {f.ActiveControl.GetType().Name} '{f.ActiveControl.Text}'");
+    }
 }
