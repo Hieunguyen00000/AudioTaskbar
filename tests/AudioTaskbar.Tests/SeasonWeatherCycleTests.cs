@@ -287,7 +287,144 @@ public class SeasonWeatherCycleTests
     }
 
     [Theory]
-    [InlineData(true, "winter", "cycle")]
+    [InlineData(0.5f, 0.5f)]
+    [InlineData(1440f, 1440f)]
+    [InlineData(0.1f, 0.5f)]
+    [InlineData(1440.4f, 1440f)]
+    [InlineData(99999f, 1440f)]
+    [InlineData(0f, 12.5f)]
+    [InlineData(-3f, 12.5f)]
+    [InlineData(float.NaN, 12.5f)]
+    [InlineData(float.PositiveInfinity, 12.5f)]
+    [InlineData(float.NegativeInfinity, 12.5f)]
+    public void Weather_interval_is_clamped_to_the_legal_range(float input, float expected)
+    {
+        var c = new AppConfig { WeatherCycleRandomMinutes = input };
+        c.Normalize();
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes);
+    }
+
+    [Theory]
+    [InlineData(7.24f, 7.2f)]
+    [InlineData(7.25f, 7.3f)]   // MidpointRounding.AwayFromZero
+    [InlineData(7.26f, 7.3f)]
+    [InlineData(12.5f, 12.5f)]
+    [InlineData(0.54f, 0.5f)]
+    [InlineData(0.55f, 0.6f)]
+    [InlineData(99.94f, 99.9f)]
+    [InlineData(100.06f, 100.1f)]
+    public void Weather_interval_rounds_to_one_decimal(float input, float expected)
+    {
+        var c = new AppConfig { WeatherCycleRandomMinutes = input };
+        c.Normalize();
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes);
+    }
+
+    [Fact]
+    public void Scheduler_switches_weather_after_exactly_N_minutes()
+    {
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 10 }; c.Normalize();
+        var s = new WeatherScheduler(new Random(1));
+        var first = s.Current(T0, c, SeasonId.Summer);
+        Assert.NotNull(first);
+        Assert.Equal(10, (s.NextChangeUtc - T0).TotalMinutes, 4);
+        Assert.Equal(first, s.Current(T0.AddMinutes(10).AddTicks(-1), c, SeasonId.Summer));
+        var second = s.Current(T0.AddMinutes(10), c, SeasonId.Summer);
+        Assert.NotNull(second);
+        Assert.NotEqual(first, second);
+        Assert.Equal(20, (s.NextChangeUtc - T0).TotalMinutes, 4);
+    }
+
+    [Fact]
+    public void Changing_the_interval_live_restarts_the_wait_and_keeps_the_current_weather()
+    {
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 10 }; c.Normalize();
+        var s = new WeatherScheduler(new Random(6));
+        var first = s.Current(T0, c, SeasonId.Summer);
+        Assert.Equal(10, (s.NextChangeUtc - T0).TotalMinutes, 4);
+        c.WeatherCycleRandomMinutes = 3; c.Normalize();
+        var mid = T0.AddMinutes(1);
+        Assert.Equal(first, s.Current(mid, c, SeasonId.Summer));
+        Assert.Equal(3, (s.NextChangeUtc - mid).TotalMinutes, 4);
+        var second = s.Current(mid.AddMinutes(3), c, SeasonId.Summer);
+        Assert.NotEqual(first, second);
+        Assert.Equal(3, (s.NextChangeUtc - mid.AddMinutes(3)).TotalMinutes, 4);
+    }
+
+    [Fact]
+    public void Switching_between_random_fixed_and_live_starts_and_stops_the_scheduler()
+    {
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 5 }; c.Normalize();
+        var s = new WeatherScheduler(new Random(8));
+        Assert.NotNull(s.Current(T0, c, SeasonId.Summer));
+
+        c.ApplyWeatherOverrideSelection("sunny");
+        Assert.Null(s.Current(T0.AddMinutes(1), c, SeasonId.Summer));
+        Assert.Equal("sunny", c.EffectiveWeather);
+
+        c.ApplyWeatherOverrideSelection("live");
+        Assert.Null(s.Current(T0.AddMinutes(2), c, SeasonId.Summer));
+        Assert.Equal("live", c.EffectiveWeather);
+
+        c.ApplyWeatherOverrideSelection("random");
+        var again = s.Current(T0.AddMinutes(3), c, SeasonId.Summer);
+        Assert.NotNull(again);
+        Assert.Equal(5, (s.NextChangeUtc - T0.AddMinutes(3)).TotalMinutes, 4);
+    }
+
+    [Fact]
+    public void Single_interval_round_trips_through_save_and_reload()
+    {
+        using var d = new TempDir();
+        var p = d.File("config.json");
+        var c = new AppConfig { WeatherPreview = "random", WeatherCycleRandomMinutes = 7.5f };
+        ConfigStore.Save(p, c);
+        var json = File.ReadAllText(p);
+        Assert.Contains("\"weatherCycleRandomMinutes\": 7.5", json);
+        Assert.DoesNotContain("weatherCycleRandomMinMinutes", json);
+        Assert.DoesNotContain("weatherCycleRandomMaxMinutes", json);
+        var loaded = ConfigStore.Load(p);
+        Assert.Null(ConfigStore.LastLoadError);
+        Assert.Equal(7.5f, loaded.WeatherCycleRandomMinutes);
+        Assert.Equal("random", loaded.WeatherPreview);
+        ConfigStore.Save(p, loaded);
+        Assert.Equal(7.5f, ConfigStore.Load(p).WeatherCycleRandomMinutes);
+    }
+
+    [Theory]
+    [InlineData("{ \"configVersion\": 56, \"weatherCycleRandomMaxMinutes\": 9 }", 9f)]
+    [InlineData("{ \"configVersion\": 56, \"weatherCycleRandomMinMinutes\": 4 }", 4f)]
+    public void Legacy_file_with_only_one_end_of_the_old_range_still_migrates(string json, float expected)
+    {
+        using var d = new TempDir();
+        var p = d.File("config.json");
+        File.WriteAllText(p, json);
+        var c = ConfigStore.Load(p);
+        Assert.Null(ConfigStore.LastLoadError);
+        Assert.Equal(expected, c.WeatherCycleRandomMinutes);
+    }
+
+    [Theory]
+    [InlineData("\"nope\"")]
+    [InlineData("\"12.5\"")]
+    [InlineData("true")]
+    public void A_corrupt_weather_interval_type_does_not_crash(string literal)
+    {
+        using var d = new TempDir();
+        var p = d.File("config.json");
+        File.WriteAllText(p, "{ \"configVersion\": 56, \"weatherPreview\": \"random\", \"weatherCycleRandomMinutes\": " + literal + " }");
+        var c = ConfigStore.Load(p);
+        Assert.NotNull(ConfigStore.LastLoadError);
+        Assert.Equal(AppConfig.DefaultWeatherCycleMinutes, c.WeatherCycleRandomMinutes);
+        Assert.Equal("live", c.WeatherPreview); // whole file falls back to defaults, app keeps running
+        Assert.NotEmpty(Directory.GetFiles(d.Path, "config.json.corrupt-*"));
+        var again = ConfigStore.Load(p);
+        Assert.Null(ConfigStore.LastLoadError);
+        Assert.Equal(AppConfig.DefaultWeatherCycleMinutes, again.WeatherCycleRandomMinutes);
+    }
+
+    [Theory]
+
     [InlineData(false, "winter", "winter")]
     public void Legacy_season_checkbox_migrates_to_the_cycle_entry(bool enabled, string season, string expected)
     {

@@ -185,6 +185,7 @@ internal sealed class WeatherScheduler
     private bool _active;
     private string? _current;
     private DateTime _nextUtc;
+    private float _period;
 
     public WeatherScheduler(System.Random? rng = null) => _rng = rng ?? new System.Random();
 
@@ -196,28 +197,38 @@ internal sealed class WeatherScheduler
     /// <summary>The randomly chosen weather id, or null when the weather is not "Ngẫu nhiên" (the user's own pick applies).</summary>
     public string? Current(DateTime nowUtc, AppConfig cfg, SeasonId season)
     {
-        if (cfg.WeatherPreview != WeatherCycle.Random) { _active = false; _current = null; return null; }
+        if (cfg.WeatherPreview != WeatherCycle.Random) { _active = false; _current = null; _period = 0f; return null; }
         if (_current is null || !_active)
         {
             _active = true;
             _current = WeatherCycle.PickRandom(season, null, _rng);
-            _nextUtc = nowUtc + NextSpan(cfg);
+            Arm(nowUtc, cfg);
             return _current;
         }
         // The season moved on and the current weather no longer belongs to it (e.g. snow after winter).
         if (!WeatherCycle.InPool(season, _current))
         {
             _current = WeatherCycle.PickRandom(season, _current, _rng);
-            _nextUtc = nowUtc + NextSpan(cfg);
+            Arm(nowUtc, cfg);
             return _current;
         }
         while (nowUtc >= _nextUtc)
         {
             _current = WeatherCycle.PickRandom(season, _current, _rng);
+            _period = cfg.WeatherCycleRandomMinutes;
             _nextUtc += NextSpan(cfg);
             if (_nextUtc <= nowUtc) _nextUtc = nowUtc + NextSpan(cfg);
         }
+        // A live edit of the interval restarts the wait from now and keeps the current weather.
+        if (Math.Abs(_period - cfg.WeatherCycleRandomMinutes) > 1e-4f)
+            Arm(nowUtc, cfg);
         return _current;
+    }
+
+    private void Arm(DateTime nowUtc, AppConfig cfg)
+    {
+        _period = cfg.WeatherCycleRandomMinutes;
+        _nextUtc = nowUtc + NextSpan(cfg);
     }
 
     private TimeSpan NextSpan(AppConfig cfg)

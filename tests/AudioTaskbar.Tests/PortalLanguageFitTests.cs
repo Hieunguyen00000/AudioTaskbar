@@ -97,4 +97,27 @@ public partial class PortalTextFitTests
             NoProblems(Audit(f, scale), $"after switching to {lang}");
         });
     }
+
+    [Theory]
+    [InlineData(Lang.Vi, "Đổi sau mỗi")]
+    [InlineData(Lang.En, "Change every")]
+    [InlineData(Lang.Ja, "切り替え間隔")]
+    [InlineData(Lang.Zh, "切换间隔")]
+    public void Weather_interval_row_fits_and_is_labelled_in_every_language(string lang, string label)
+    {
+        using var _ = Lang.Use(lang);
+        foreach (float scale in new[] { 1f, 1.5f, 2.5f })
+        {
+            WithPanel(scale, f =>
+            {
+                Assert.Equal(lang, f.ShownLanguage);
+                Assert.True(f.WeatherIntervalShown, $"{lang} {scale:0.##}×: interval row should show for Ngẫu nhiên");
+                Assert.True(f.WeatherCycleMinutesBox.Visible);
+                Assert.Contains(label, f.AllTexts());
+                Assert.Equal(0.5m, f.WeatherCycleMinutesBox.Minimum);
+                Assert.Equal(1440m, f.WeatherCycleMinutesBox.Maximum);
+                NoProblems(Audit(f, scale), $"{lang} {scale:0.##}× weather interval row");
+            });
+        }
+    }
 }
