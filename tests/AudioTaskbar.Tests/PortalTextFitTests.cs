@@ -69,7 +69,9 @@ public class PortalTextFitTests
             {
                 int tw = cb.Items.Cast<object>().Select(i => TextRenderer.MeasureText(cb.GetItemText(i), cb.Font, new Size(int.MaxValue, int.MaxValue), Raw).Width).DefaultIfEmpty(0).Max();
                 int need = tw + (int)Math.Round(8 * scale) + (int)Math.Round(24 * scale);        // left inset + chevron
-                if (cb.Width < need) bad.Add($"{at}: {D(c)} {cb.Width}px wide, its longest entry needs {need}");
+                // A narrow work area can force the closed box smaller than its longest entry; the drop-down list must still fit it.
+                int box = f.WidthCapped ? Math.Max(cb.Width, cb.DropDownWidth) : cb.Width;
+                if (box < need) bad.Add($"{at}: {D(c)} {cb.Width}px wide (list {cb.DropDownWidth}), its longest entry needs {need}");
                 int th = TextRenderer.MeasureText("Ag", cb.Font, new Size(int.MaxValue, int.MaxValue), Raw).Height;
                 if (cb.ItemHeight < th + 2) bad.Add($"{at}: {D(c)} entry height {cb.ItemHeight} < text {th}+2");
                 if (cb.Height < th + 2 * gap) bad.Add($"{at}: {D(c)} is {cb.Height}px tall, text {th} + 2×{gap}");
@@ -88,7 +90,9 @@ public class PortalTextFitTests
                 if (cl.Height < needH) bad.Add($"{at}: {D(c)} is {cl.Height}px tall, the text needs {needH} (text {m.Height} + padding {c.Padding.Vertical} + chrome {border})");
                 // comfortable: a button keeps air above and below the line, a one-line label is a little wider than its text
                 if (c is Button && cl.Height < m.Height + border + 2 * gap) bad.Add($"{at}: {D(c)} has {(cl.Height - m.Height - border) / 2}px of air above/below its text, wants {gap}");
-                if (c is Button && cl.Width < m.Width + border + 4 * gap) bad.Add($"{at}: {D(c)} has {(cl.Width - m.Width - border) / 2}px of air left/right of its text, wants {2 * gap}");
+                // Comfortable side air is the default; on a width-capped panel the requirement is "the glyphs fit".
+                if (c is Button && cl.Width < m.Width + border + (f.WidthCapped ? 0 : 4 * gap))
+                    bad.Add($"{at}: {D(c)} has {(cl.Width - m.Width - border) / 2}px of air left/right of its text, wants {(f.WidthCapped ? 0 : 2 * gap)} (width {cl.Width}, text {m.Width})");
                 if (c is Label && !wraps && cl.Width < m.Width + gap) bad.Add($"{at}: {D(c)} is only {cl.Width - m.Width}px wider than its text, wants {gap}");
             }
 
@@ -142,6 +146,20 @@ public class PortalTextFitTests
             Assert.True(f.Scrolling);
             NoProblems(Audit(f, scale), "short screen with a scroll bar");
         }, screenHeight: 700);
+
+    [Theory]
+    [MemberData(nameof(Scales))]
+    public void A_1024_by_768_work_area_never_lets_a_control_spill_the_client(float scale)
+        => WithPanel(scale, f =>
+        {
+            f.FitTo(new Rectangle(0, 0, 1024, 768), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            Assert.True(f.Width <= 1024, $"window width {f.Width} exceeds a 1024 px work area");
+            Assert.True(f.Height <= 768, $"window height {f.Height} exceeds a 768 px work area");
+            int need = f.ContentWidthNeeded + (f.Scrolling ? f.ScrollBarWidth : 0);
+            Assert.True(f.ClientSize.Width >= need, $"client {f.ClientSize.Width} < content {f.ContentWidthNeeded} + bar {(f.Scrolling ? f.ScrollBarWidth : 0)}");
+            NoProblems(Audit(f, scale), "1024×768 work area");
+        });
 
     [Theory]
     [MemberData(nameof(Scales))]

@@ -157,6 +157,27 @@ public class PortalDpiTests
 
     [Theory]
     [MemberData(nameof(Scales))]
+    public void A_1024_by_768_work_area_keeps_every_control_inside_the_client(float scale)
+        => WithPanel(scale, f =>
+        {
+            f.FitTo(new Rectangle(0, 0, 1024, 768), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            Assert.True(f.Width <= 1024 && f.Height <= 768, $"window {f.Size} exceeds 1024×768");
+            Assert.False(f.HorizontalScroll.Visible);
+            if (f.Scrolling)
+            {
+                Assert.True(f.DarkScrollBarVisible);
+                Assert.False(f.AutoScroll);
+                Assert.True(f.ClientSize.Width >= f.ContentWidthNeeded + f.ScrollBarWidth,
+                    $"client {f.ClientSize.Width} < content {f.ContentWidthNeeded} + bar {f.ScrollBarWidth}");
+            }
+            else
+                Assert.True(f.ClientSize.Width >= f.ContentWidthNeeded);
+            AssertNothingClipped(f, scale);
+        });
+
+    [Theory]
+    [MemberData(nameof(Scales))]
     public void Every_card_is_as_tall_as_its_content(float scale)
     {
         WithPanel(scale, f =>

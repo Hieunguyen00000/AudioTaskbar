@@ -19,18 +19,24 @@ public class PortalScrollBarTests
         if (err is not null) throw new Exception("STA test failed: " + err, err);
     }
 
-    private static void WithPanel(float scale, Action<PortalForm> body, int? screenHeight = 700) => Sta(() =>
+    private static void WithPanel(float scale, Action<PortalForm> body, int? screenHeight = 700, PortalForm.Palette? palette = null) => Sta(() =>
     {
-        var cfg = new AppConfig { Season = "cycle", WeatherPreview = "random", SoundAutoMix = true };
-        var host = new FakePortalHost(cfg);
-        using var f = new PortalForm(host) { StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false };
-        f.Show();
-        f.SettingsExpanded = true; f.SoundExpanded = true;
-        f.ApplyScale(scale);
-        f.FitTo(new Rectangle(-32000, -32000, 6000, screenHeight ?? 8000), reposition: false);
-        for (int i = 0; i < 3; i++) Application.DoEvents();
-        try { body(f); }
-        finally { f.ForceClose(); }
+        var prev = PortalForm.Palette.Override;
+        if (palette is not null) PortalForm.Palette.Override = palette;
+        try
+        {
+            var cfg = new AppConfig { Season = "cycle", WeatherPreview = "random", SoundAutoMix = true };
+            var host = new FakePortalHost(cfg);
+            using var f = new PortalForm(host) { StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false };
+            f.Show();
+            f.SettingsExpanded = true; f.SoundExpanded = true;
+            f.ApplyScale(scale);
+            f.FitTo(new Rectangle(-32000, -32000, 6000, screenHeight ?? 8000), reposition: false);
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            try { body(f); }
+            finally { f.ForceClose(); }
+        }
+        finally { PortalForm.Palette.Override = prev; }
     });
 
     private static bool Near(Color a, Color b, int slop = 3) =>
@@ -70,10 +76,15 @@ public class PortalScrollBarTests
         {
             var (track, idle, hover, drag) = f.ScrollBarColors;
             Assert.True(Near(track, f.PanelBackColor), $"track {track} should match the panel back {f.PanelBackColor}");
-            Assert.False(IsSystemLight(track), $"track {track} is the system light-grey");
+            // The light palette's Back is itself RGB(242,244,247). That is the panel, not leftover system chrome.
+            if (f.PanelIsDark)
+                Assert.False(IsSystemLight(track), $"dark panel track {track} is the system light-grey");
             foreach (var (name, c) in new[] { ("idle", idle), ("hover", hover), ("drag", drag) })
             {
-                Assert.False(IsSystemLight(c), $"{name} thumb {c} is the system light-grey");
+                if (f.PanelIsDark)
+                    Assert.False(IsSystemLight(c), $"{name} thumb {c} is the system light-grey");
+                else
+                    Assert.False(IsSystemLight(c) && !Near(c, track, 12), $"{name} thumb {c} disappeared into the light track");
                 double contrast = PortalForm.Contrast(c, track);
                 Assert.True(contrast >= 1.35 && contrast <= 8.0, $"{name} thumb {c} on track {track} has contrast {contrast:0.00}, wants 1.35–8");
                 if (f.PanelIsDark)
@@ -103,7 +114,7 @@ public class PortalScrollBarTests
             for (int x = 0; x < strip.Width; x++)
             {
                 var px = strip.GetPixel(x, y);
-                if (IsSystemLight(px)) lightPx++;
+                if (IsSystemLight(px) && !Near(px, track, 6)) lightPx++;
                 if (Near(px, track, 6)) trackPx++;
                 if (Near(px, thumb, 18)) thumbPx++;
             }
@@ -112,6 +123,37 @@ public class PortalScrollBarTests
             Assert.True(thumbPx > 20, $"thumb pixels {thumbPx} — the thumb was not painted");
             Assert.True(lightPx < total / 20, $"system light-grey pixels {lightPx}/{total} on the custom bar");
         });
+
+    [Theory]
+    [MemberData(nameof(Scales))]
+    public void A_forced_dark_panel_never_paints_a_light_system_bar(float scale)
+        => WithPanel(scale, f =>
+        {
+            Assert.True(f.PanelIsDark);
+            var (track, idle, hover, drag) = f.ScrollBarColors;
+            Assert.True(Near(track, f.PanelBackColor));
+            Assert.False(IsSystemLight(track));
+            foreach (var c in new[] { idle, hover, drag })
+                Assert.False(IsSystemLight(c));
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            for (int i = 0; i < 3; i++) Application.DoEvents();
+            var bar = f.ScrollBarBounds;
+            using var strip = new Bitmap(bar.Width, bar.Height);
+            f.Controls.OfType<Control>().Single(c => c.Bounds == bar).DrawToBitmap(strip, new Rectangle(0, 0, bar.Width, bar.Height));
+            int lightPx = 0, trackPx = 0, thumbPx = 0;
+            for (int y = 0; y < strip.Height; y++)
+            for (int x = 0; x < strip.Width; x++)
+            {
+                var px = strip.GetPixel(x, y);
+                if (IsSystemLight(px)) lightPx++;
+                if (Near(px, track, 6)) trackPx++;
+                if (Near(px, idle, 18)) thumbPx++;
+            }
+            int total = strip.Width * strip.Height;
+            Assert.True(trackPx > total / 2, $"track pixels {trackPx}/{total}");
+            Assert.True(thumbPx > 20, $"thumb pixels {thumbPx}");
+            Assert.True(lightPx < total / 20, $"system light-grey pixels {lightPx}/{total} on a dark panel bar");
+        }, palette: PortalForm.Palette.DarkTheme());
 
     [Theory]
     [MemberData(nameof(Scales))]

@@ -246,6 +246,9 @@ internal sealed class PortalForm : Form
     private Padding _logicalPadding;
     private float _scale = 1f;
     private int _builtDpi = 96;
+    /// <summary>When a work area (or the OS window limit) is narrower than the natural layout, cards may not exceed this width. <see cref="int.MaxValue"/> = no cap.</summary>
+    private int _maxContentWidth = int.MaxValue;
+    private bool _fitting;
 
     /// <summary>Scale the panel is laid out for (1 = 100 %, 1.5 = 150 % …).</summary>
     internal float UiScale => _scale;
@@ -253,6 +256,8 @@ internal sealed class PortalForm : Form
     internal int LabelColumnPx { get; private set; }
     /// <summary>Card width in px after the last layout (test hook).</summary>
     internal int CardWidthPx { get; private set; }
+    /// <summary>True when the last layout had to shrink cards to fit a narrow work area or an OS window-size clamp.</summary>
+    internal bool WidthCapped => _maxContentWidth != int.MaxValue;
 
     private int Px(float v) => (int)MathF.Round(v * _scale);
 
@@ -363,6 +368,7 @@ internal sealed class PortalForm : Form
                         w = Math.Max(w, TextRenderer.MeasureText(cb.GetItemText(item), cb.Font).Width + Px(44));
                     _comboNeed[cb] = w;
                     cb.Width = w;
+                    cb.DropDownWidth = Math.Max(w, cb.Width);
                 }
                 if (c is Pill pill) pill.Size = pill.GetPreferredSize(Size.Empty);
                 if (c is DarkCheck { AutoSize: false } chk) chk.Width = Math.Max(chk.Width, chk.GetPreferredSize(Size.Empty).Width);
@@ -377,6 +383,15 @@ internal sealed class PortalForm : Form
             {
                 if (c is Label lab && !_reserve.ContainsKey(lab)) EnsureRoom(lab);
                 else if (c is Button btn) EnsureRoom(btn);
+            }
+
+            if (_maxContentWidth == int.MaxValue)
+            {
+                foreach (var (c, l) in _logical)
+                {
+                    if (c is DarkSlider && l.Size is { } sz) c.Width = ScaleSize(sz).Width;
+                    if (c is FlowLayoutPanel flow) flow.WrapContents = false;
+                }
             }
 
             var (labelCol, cardW) = Measure();
@@ -406,6 +421,7 @@ internal sealed class PortalForm : Form
             if (_header is not null) { _header.Width = cardW; _header.Height = _header.RowStyles.Cast<RowStyle>().Sum(r => (int)MathF.Ceiling(r.Height)); }
             foreach (var e in Descendants(this, includeCollapsed: true).OfType<ExpanderHeader>()) e.Width = cardW;
             LayoutFooter();
+            ShrinkFlexibleChildren(cardW, labelCol);
         }
         finally { ResumeLayout(true); }
         // Each card is as tall as its grid at the new scale (the grid's SizeChanged does not fire when only fonts changed).
@@ -513,7 +529,63 @@ internal sealed class PortalForm : Form
             foreach (var e in Descendants(this, includeCollapsed: true).OfType<ExpanderHeader>())
                 cardW = Math.Max(cardW, TextRenderer.MeasureText(e.Text, e.Font).Width + Px(60));
         }
+        if (cardW > _maxContentWidth)
+        {
+            cardW = Math.Max(Px(200), _maxContentWidth);
+            WidthDriver = "work-area width";
+            int chrome = Px(32);
+            if (_cards.Count > 0)
+            {
+                var (card, g) = _cards[0];
+                chrome = g.Padding.Horizontal + card.Padding.Horizontal;
+            }
+            int maxLabel = cardW - chrome - Px(80);
+            if (labelCol > maxLabel) labelCol = Math.Max(Px(48), maxLabel);
+        }
         return (labelCol, cardW);
+    }
+
+    /// <summary>When cards are narrower than their natural width, shrink sliders (and clamp drop-downs) so a row never spills out of the card.</summary>
+    private void ShrinkFlexibleChildren(int cardW, int labelCol)
+    {
+        if (_maxContentWidth == int.MaxValue) return;
+        foreach (var (card, g) in _cards)
+        {
+            int inner = cardW - g.Padding.Horizontal - card.Padding.Horizontal;
+            int valueW = Math.Max(Px(40), inner - labelCol);
+            foreach (Control c in g.Controls)
+            {
+                if (_wrapLabels.Contains(c)) continue;
+                int col = g.GetColumn(c), span = g.GetColumnSpan(c);
+                int max = (span >= 2 ? inner : col == 1 ? valueW : 0) - c.Margin.Horizontal;
+                if (max <= 0) continue;
+                if (c is ComboBox cb)
+                {
+                    int need = _comboNeed.TryGetValue(cb, out var nw) ? nw : cb.Width;
+                    cb.Width = Math.Min(cb.Width, Math.Max(Px(40), max));
+                    cb.DropDownWidth = Math.Max(need, cb.Width);
+                }
+                if (c is FlowLayoutPanel flow) ShrinkFlow(flow, Math.Max(Px(40), max));
+            }
+        }
+    }
+
+    private void ShrinkFlow(FlowLayoutPanel flow, int maxW)
+    {
+        int used = flow.Padding.Horizontal + flow.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal);
+        if (used <= maxW) { flow.Width = Math.Min(flow.Width, maxW); return; }
+        int deficit = used - maxW;
+        foreach (var s in flow.Controls.OfType<DarkSlider>().OrderByDescending(s => s.Width))
+        {
+            int cut = Math.Min(deficit, Math.Max(0, s.Width - Px(80)));
+            if (cut <= 0) continue;
+            s.Width -= cut;
+            deficit -= cut;
+            if (deficit <= 0) break;
+        }
+        used = flow.Padding.Horizontal + flow.Controls.Cast<Control>().Sum(c => c.Width + c.Margin.Horizontal);
+        if (used > maxW) flow.WrapContents = true;
+        flow.Width = Math.Min(Math.Max(flow.Width, used > maxW ? maxW : used), maxW);
     }
 
     /// <summary>A text changed while the panel is open (status, update message …): lay out again only when the sizes change.</summary>
@@ -900,10 +972,29 @@ internal sealed class PortalForm : Form
     {
         if (_footer is null) return;
         int total = CardWidthPx > 0 ? CardWidthPx : Px(CardWidth);
-        var cols = FooterColumns(total, Px(FooterGap), FooterNeeded());
+        int gap = Px(FooterGap);
+        var cols = FooterColumns(total, gap, FooterNeeded());
         _footer.SuspendLayout();
         _footer.Width = total;
-        for (int i = 0; i < 3; i++) _footer.ColumnStyles[i] = new ColumnStyle(SizeType.Absolute, cols[i]);
+        var buttons = new[] { _close, _exit, _save };
+        foreach (var b in buttons)
+            if (_logical.TryGetValue(b, out var lg)) b.Padding = ScalePad(lg.Padding);
+        for (int i = 0; i < 3; i++)
+        {
+            _footer.ColumnStyles[i] = new ColumnStyle(SizeType.Absolute, cols[i]);
+            // Margins live inside the cell (see FooterColumns). When the cell is tight, shrink
+            // padding rather than clip the label — 250 % on a 1024-wide work area is the case.
+            int margin = i == 0 || i == 2 ? gap / 2 : gap;
+            int inner = Math.Max(0, cols[i] - margin);
+            var b = buttons[i];
+            int text = TextRenderer.MeasureText(b.Text, b.Font, new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine).Width + 2;
+            if (inner < text + b.Padding.Horizontal)
+            {
+                int pad = Math.Max(0, (inner - text) / 2);
+                b.Padding = new Padding(pad, b.Padding.Top, pad, b.Padding.Bottom);
+            }
+        }
         _footer.ResumeLayout(true);
     }
 
@@ -1263,41 +1354,111 @@ internal sealed class PortalForm : Form
     }
 
     /// <summary>
-    /// Fit into <paramref name="wa"/>. Too tall: fixed height with a vertical scroll bar only. The width is the content width
-    /// plus the owner-drawn bar for this DPI, then checked against the actual client area and grown if needed, so the
-    /// scroll bar never covers the right column (v5.4.2 / v5.4.3 themed bar).
+    /// Fit into <paramref name="wa"/>. Too tall: fixed height with a vertical scroll bar only. Too narrow — a small
+    /// work area, or Windows clamping the window to the monitor — the cards shrink so no control spills past the
+    /// client edge or under the scroll bar. When the OS allows it, the width is still content + bar (v5.4.2 / v5.4.3).
     /// </summary>
     internal void FitTo(Rectangle wa, bool reposition = true)
     {
-        if (_scrolling)
+        if (_fitting) return;
+        _fitting = true;
+        try
         {
-            // back to natural size first, so closing a section shrinks the window again
+            // Back to the natural (uncapped) layout first, so closing a section or a larger screen can shrink the window again.
+            bool wasCapped = _maxContentWidth != int.MaxValue;
+            _maxContentWidth = int.MaxValue;
             AutoScroll = false;
             AutoSize = true;
+            HorizontalScroll.Enabled = false;
             _scrollY = 0;
             if (_stack is not null) _stack.Location = new Point(Padding.Left, Padding.Top);
             if (_vbar is not null) _vbar.Visible = false;
-            PerformLayout();
             _scrolling = false;
-        }
-        int margin = Px(16);
-        if (Height > wa.Height - margin)
-        {
+            if (wasCapped) Relayout();
+            else PerformLayout();
+
+            int margin = Px(16);
+            int maxOuterH = Math.Max(Px(200), wa.Height - margin);
+            int maxOuterW = Math.Max(Px(320), wa.Width - margin);
+            if (IsHandleCreated)
+            {
+                try
+                {
+                    var track = SystemInformation.MaxWindowTrackSize;
+                    if (track.Width > 0) maxOuterW = Math.Min(maxOuterW, track.Width);
+                    if (track.Height > 0) maxOuterH = Math.Min(maxOuterH, track.Height);
+                }
+                catch { }
+            }
+
+            int frameW = SizeFromClientSize(new Size(200, 200)).Width - 200;
+            int maxClientW = Math.Max(Px(200), maxOuterW - Math.Max(0, frameW));
+
+            bool vscroll = Height > maxOuterH;
+            int bar = vscroll ? ScrollBarWidth : 0;
+            int maxStack = maxClientW - Padding.Horizontal - bar;
+            if ((_stack?.Width ?? 0) > maxStack)
+            {
+                _maxContentWidth = Math.Max(Px(200), maxStack);
+                Relayout();
+            }
+            // Wrapping / taller rows may now need a vertical bar, which steals a strip of width.
+            if (!vscroll && Height > maxOuterH)
+            {
+                vscroll = true;
+                maxStack = maxClientW - Padding.Horizontal - ScrollBarWidth;
+                if ((_stack?.Width ?? 0) > maxStack)
+                {
+                    _maxContentWidth = Math.Max(Px(200), maxStack);
+                    Relayout();
+                }
+            }
+
             int contentW = (_stack?.Width ?? 0) + Padding.Horizontal;
-            int bar = ScrollBarWidth;
-            AutoSize = false;
-            AutoScroll = false;
-            HorizontalScroll.Enabled = false;
-            Size = new Size(SizeFromClientSize(new Size(contentW + bar, 100)).Width, Math.Max(Px(200), wa.Height - margin));
-            PerformLayout();
-            if (ClientSize.Width < contentW + bar) Width += contentW + bar - ClientSize.Width;
-            _scrolling = true;
-            SetScrollY(0);
+            if (vscroll || Height > maxOuterH)
+            {
+                AutoSize = false;
+                AutoScroll = false;
+                HorizontalScroll.Enabled = false;
+                int wantClient = contentW + ScrollBarWidth;
+                Size = new Size(
+                    Math.Min(maxOuterW, SizeFromClientSize(new Size(wantClient, 100)).Width),
+                    maxOuterH);
+                PerformLayout();
+                ShrinkToActualClient(vscroll: true);
+                _scrolling = true;
+                SetScrollY(0);
+            }
+            else
+            {
+                PerformLayout();
+                ShrinkToActualClient(vscroll: false);
+            }
+
+            if (!reposition) return;
+            if (Bottom > wa.Bottom || Top < wa.Top) Top = Math.Max(wa.Top, wa.Bottom - Height);
+            if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
+            if (Left < wa.Left) Left = wa.Left;
         }
-        if (!reposition) return;
-        if (Bottom > wa.Bottom || Top < wa.Top) Top = Math.Max(wa.Top, wa.Bottom - Height);
-        if (Right > wa.Right) Left = Math.Max(wa.Left, wa.Right - Width);
-        if (Left < wa.Left) Left = wa.Left;
+        finally { _fitting = false; }
+    }
+
+    /// <summary>Windows may clamp a visible window to the monitor even after we asked for a smaller size. Shrink the cards to the client we actually received.</summary>
+    private void ShrinkToActualClient(bool vscroll)
+    {
+        if (!IsHandleCreated) return;
+        int bar = vscroll ? ScrollBarWidth : 0;
+        int need = ContentWidthNeeded + bar;
+        if (ClientSize.Width >= need) return;
+        _maxContentWidth = Math.Max(Px(200), ClientSize.Width - Padding.Horizontal - bar);
+        Relayout();
+        if (!vscroll) return;
+        int want = ContentWidthNeeded + ScrollBarWidth;
+        if (ClientSize.Width < want && ClientSize.Width > 0)
+        {
+            _maxContentWidth = Math.Max(Px(200), ClientSize.Width - Padding.Horizontal - ScrollBarWidth);
+            Relayout();
+        }
     }
 
     /// <summary>Width the content needs inside the window (cards + padding), for tests.</summary>
@@ -1454,8 +1615,28 @@ internal sealed class PortalForm : Form
         public Color Input { get; init; }
         public Color Hover { get; init; }
 
+        /// <summary>Tests can pin a light or dark palette so CI (often a light-theme Server image) still covers both.</summary>
+        [ThreadStatic] internal static Palette? Override;
+
+        public static Palette DarkTheme() => new()
+        {
+            Dark = true, Input = Color.FromArgb(53, 56, 65), Hover = Color.FromArgb(62, 66, 76),
+            Back = Color.FromArgb(32, 33, 38), Card = Color.FromArgb(43, 45, 52), Border = Color.FromArgb(70, 74, 84),
+            Text = Color.FromArgb(236, 238, 242), Sub = Color.FromArgb(168, 174, 186), Accent = Color.FromArgb(22, 160, 133),
+            Ok = Color.FromArgb(64, 200, 140), Warn = Color.FromArgb(240, 180, 70), Danger = Color.FromArgb(240, 100, 96)
+        };
+
+        public static Palette LightTheme() => new()
+        {
+            Dark = false, Input = Color.White, Hover = Color.FromArgb(234, 238, 243),
+            Back = Color.FromArgb(242, 244, 247), Card = Color.White, Border = Color.FromArgb(214, 219, 226),
+            Text = Color.FromArgb(28, 32, 40), Sub = Color.FromArgb(96, 104, 118), Accent = Color.FromArgb(14, 138, 116),
+            Ok = Color.FromArgb(20, 140, 80), Warn = Color.FromArgb(190, 120, 10), Danger = Color.FromArgb(200, 50, 50)
+        };
+
         public static Palette Current()
         {
+            if (Override is not null) return Override;
             bool dark = false;
             try
             {
@@ -1463,22 +1644,9 @@ internal sealed class PortalForm : Form
                 dark = k?.GetValue("AppsUseLightTheme") is int v && v == 0;
             }
             catch { }
-            return dark
-                ? new Palette
-                {
-                    Dark = true, Input = Color.FromArgb(53, 56, 65), Hover = Color.FromArgb(62, 66, 76),
-                    Back = Color.FromArgb(32, 33, 38), Card = Color.FromArgb(43, 45, 52), Border = Color.FromArgb(70, 74, 84),
-                    Text = Color.FromArgb(236, 238, 242), Sub = Color.FromArgb(168, 174, 186), Accent = Color.FromArgb(22, 160, 133),
-                    Ok = Color.FromArgb(64, 200, 140), Warn = Color.FromArgb(240, 180, 70), Danger = Color.FromArgb(240, 100, 96)
-                }
-                : new Palette
-                {
-                    Dark = false, Input = Color.White, Hover = Color.FromArgb(234, 238, 243),
-                    Back = Color.FromArgb(242, 244, 247), Card = Color.White, Border = Color.FromArgb(214, 219, 226),
-                    Text = Color.FromArgb(28, 32, 40), Sub = Color.FromArgb(96, 104, 118), Accent = Color.FromArgb(14, 138, 116),
-                    Ok = Color.FromArgb(20, 140, 80), Warn = Color.FromArgb(190, 120, 10), Danger = Color.FromArgb(200, 50, 50)
-                };
+            return dark ? DarkTheme() : LightTheme();
         }
+
     }
 
     private static GraphicsPath Round(RectangleF r, float radius)
@@ -1553,9 +1721,15 @@ internal sealed class PortalForm : Form
         public DarkVScrollBar(Palette p)
         {
             _p = p;
-            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw | ControlStyles.Opaque, true);
             TabStop = false;
             BackColor = p.Back;
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            // Always fill from the panel palette — never the system scrollbar or button face, whatever the OS theme.
+            e.Graphics.Clear(_p.Back);
         }
 
         public int Value
