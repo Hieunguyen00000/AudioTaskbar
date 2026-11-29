@@ -437,6 +437,7 @@ internal sealed class PortalForm : Form
                 }
             }
             _updStatus.MaximumSize = new Size(cardW - Px(40), 0);
+            FitUpdateStatus();
             if (_header is not null) { _header.Width = cardW; _header.Height = _header.RowStyles.Cast<RowStyle>().Sum(r => (int)MathF.Ceiling(r.Height)); }
             foreach (var e in Descendants(this, includeCollapsed: true).OfType<ExpanderHeader>()) e.Width = cardW;
             LayoutFooter();
@@ -775,6 +776,21 @@ internal sealed class PortalForm : Form
         var f = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = _p.Card, Margin = Padding.Empty };
         foreach (var i in items) f.Controls.Add(i);
         return f;
+    }
+
+    /// <summary>
+    /// The update status can wrap (the Store note does in every language but Vietnamese). An AutoSize label's own
+    /// wrapped height can come out a pixel short of what the text needs, so a wrapping status gets a measured floor.
+    /// </summary>
+    private void FitUpdateStatus()
+    {
+        var l = _updStatus;
+        int w = l.MaximumSize.Width;
+        if (w <= 0 || l.Text.Length == 0) { l.MinimumSize = Size.Empty; return; }
+        const TextFormatFlags wrap = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        int h = TextRenderer.MeasureText(l.Text, l.Font, new Size(w, int.MaxValue), wrap).Height;
+        int one = TextRenderer.MeasureText(TallSample, l.Font, new Size(int.MaxValue, int.MaxValue), RawText).Height;
+        l.MinimumSize = h > one ? new Size(0, h + Px(2)) : Size.Empty;
     }
 
     private Label Hint(Func<string> text)
@@ -1340,6 +1356,7 @@ internal sealed class PortalForm : Form
             {
                 _updStatus.Text = StoreEdition.StoreUpdateMessage + ". " + S.StoreWillInstall;
                 _updStatus.ForeColor = _p.Ok;
+                FitUpdateStatus();
                 _updCheck.Visible = false;
                 _updBar.Visible = false;
                 return;
@@ -1355,6 +1372,7 @@ internal sealed class PortalForm : Form
                 null => _p.Sub,
                 _ => _p.Warn
             };
+            FitUpdateStatus();
             _updCheck.Enabled = !_host.UpdateBusy;
             double p = _host.UpdateProgress;
             _updBar.Visible = _host.UpdateBusy && p >= 0;
