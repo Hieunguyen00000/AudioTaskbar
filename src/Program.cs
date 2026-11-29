@@ -107,8 +107,7 @@ internal static class Program
     {
         try
         {
-            if (!TapRestoreGate.Shared.MayBePatched) return;
-            TaskbarTapHost.RestoreLiveTap(m => LogLine("Taskbar restore (" + reason + "): " + m), unknownState: false);
+            TaskbarTapHost.EmergencyRestore(m => LogLine("Taskbar restore (" + reason + "): " + m));
         }
         catch { }
     }

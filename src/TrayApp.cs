@@ -1512,11 +1512,16 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     private void RestoreTaskbarNow(string reason, TimeSpan ackTimeout)
     {
         Log("Restoring taskbar (" + reason + ").");
-        foreach (var o in _overlays) { try { o.ClearAndHide(); } catch { } }
-        HideBackdrops();
         _fused = false;
-        try { _tap.RequestRestore(Log, ackTimeout); } catch (Exception ex) { Log("TAP restore: " + ex.Message); }
-        try { _transparency.Restore(); } catch { }
+        TaskbarHandback.Run(
+            () =>
+            {
+                foreach (var o in _overlays) { try { o.ClearAndHide(); } catch { } }
+                HideBackdrops();
+            },
+            () => _tap.RequestRestore(Log, ackTimeout),
+            _transparency.Restore,
+            Log);
     }
 
     /// <summary>WM_ENDSESSION (logoff, shutdown, Restart Manager): restore synchronously, then exit cleanly.</summary>

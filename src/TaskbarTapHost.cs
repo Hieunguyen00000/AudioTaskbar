@@ -523,11 +523,21 @@ internal sealed class TaskbarTapHost : IDisposable
     /// though this process never applied anything.
     /// </summary>
     public static TapRestoreOutcome RestoreLiveTap(Action<string> log, bool unknownState, TimeSpan? ackTimeout = null)
+        => RestoreLiveTap(NamedEventTapChannel.Instance, TapRestoreGate.Shared, log, unknownState, ackTimeout);
+
+    /// <summary>Crash / process-exit handler: only talks to Explorer when this process left a patch behind.</summary>
+    public static TapRestoreOutcome EmergencyRestore(Action<string> log)
+        => EmergencyRestore(NamedEventTapChannel.Instance, TapRestoreGate.Shared, log);
+
+    internal static TapRestoreOutcome EmergencyRestore(ITapChannel channel, TapRestoreGate gate, Action<string> log)
+        => gate.MayBePatched ? RestoreLiveTap(channel, gate, log, unknownState: false) : TapRestoreOutcome.NotNeeded;
+
+    internal static TapRestoreOutcome RestoreLiveTap(ITapChannel channel, TapRestoreGate gate, Action<string> log, bool unknownState, TimeSpan? ackTimeout = null)
     {
         try
         {
-            if (unknownState) TapRestoreGate.Shared.NoteUnknownState();
-            var outcome = TapRestoreGate.Shared.Restore(NamedEventTapChannel.Instance, ackTimeout ?? TaskbarRestorePolicy.EmergencyAckTimeout);
+            if (unknownState) gate.NoteUnknownState();
+            var outcome = gate.Restore(channel, ackTimeout ?? TaskbarRestorePolicy.EmergencyAckTimeout);
             if (outcome != TapRestoreOutcome.NotNeeded) log("TAP: live restore → " + outcome + ".");
             return outcome;
         }

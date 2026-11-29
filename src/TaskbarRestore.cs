@@ -140,3 +140,20 @@ internal static class TaskbarRestorePolicy
     /// <summary>WM_ENDSESSION with wParam=TRUE: the session (or Restart Manager) is really ending this process.</summary>
     public static bool IsSessionEnding(int msg, IntPtr wParam) => msg == WM_ENDSESSION && wParam != IntPtr.Zero;
 }
+
+/// <summary>
+/// The hand-back sequence shared by session end and the installer update path (and mirrored by ExitApp):
+/// our own windows go first so nothing of ours is left on screen, then the TAP fill, then the composition
+/// attributes. A failing step never stops the later ones.
+/// </summary>
+internal static class TaskbarHandback
+{
+    public static TapRestoreOutcome Run(Action hideOwnWindows, Func<TapRestoreOutcome> restoreTap, Action restoreComposition, Action<string> log)
+    {
+        try { hideOwnWindows(); } catch (Exception ex) { log("Handback: hiding windows failed: " + ex.Message); }
+        var outcome = TapRestoreOutcome.NoAck;
+        try { outcome = restoreTap(); } catch (Exception ex) { log("Handback: TAP restore failed: " + ex.Message); }
+        try { restoreComposition(); } catch (Exception ex) { log("Handback: composition restore failed: " + ex.Message); }
+        return outcome;
+    }
+}
