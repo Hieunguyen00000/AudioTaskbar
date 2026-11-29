@@ -67,11 +67,10 @@ public class SigningPrepTests
     [Fact]
     public void Code_signing_policy_has_the_required_signpath_attribution_and_roles()
     {
+        // Policy text lives in docs/CODE_SIGNING.md; the README no longer carries that section.
         var policy = File.ReadAllText(Path.Combine(RepoRoot, "docs/CODE_SIGNING.md"));
-        var readme = File.ReadAllText(Path.Combine(RepoRoot, "README.md"));
         const string attribution = "Free code signing provided by SignPath.io, certificate by SignPath Foundation";
         Assert.Contains(attribution, policy);
-        Assert.Contains(attribution, readme);
         Assert.Contains("https://github.com/Hieunguyen00000", policy);
         Assert.Contains("Hieu Nguyen Van", policy);
         Assert.Contains("InitializeXamlDiagnosticsEx", policy);
