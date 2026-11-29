@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 namespace AudioTaskbar.Tests;
 
 /// <summary>
@@ -11,6 +12,8 @@ public class PortalScrollBarTests
     public static IEnumerable<object[]> Scales() =>
         new[] { 1f, 1.25f, 1.5f, 1.75f }.Select(s => new object[] { s });
 
+    public static IEnumerable<object[]> AllLanguages() => Lang.Ids.Select(l => new object[] { l });
+
     private static void Sta(Action a)
     {
         Exception? err = null;
@@ -19,13 +22,15 @@ public class PortalScrollBarTests
         if (err is not null) throw new Exception("STA test failed: " + err, err);
     }
 
-    private static void WithPanel(float scale, Action<PortalForm> body, int? screenHeight = 700, PortalForm.Palette? palette = null) => Sta(() =>
+    private static void WithPanel(float scale, Action<PortalForm> body, int? screenHeight = 700, PortalForm.Palette? palette = null, string? language = null) => Sta(() =>
     {
+        using var langScope = language is not null ? Lang.Use(language) : null;
         var prev = PortalForm.Palette.Override;
         if (palette is not null) PortalForm.Palette.Override = palette;
         try
         {
             var cfg = new AppConfig { Season = "cycle", WeatherPreview = "random", SoundAutoMix = true };
+            if (language is not null) cfg.Language = language;
             var host = new FakePortalHost(cfg);
             using var f = new PortalForm(host) { StartPosition = FormStartPosition.Manual, Location = new Point(-32000, -32000), ShowInTaskbar = false };
             f.Show();
@@ -300,50 +305,79 @@ public class PortalScrollBarTests
 
     /// <summary>
     /// Hovering a closed drop-down and rolling the wheel used to change the selected option.
-    /// The closed combo must ignore the wheel for selection; the panel should scroll instead.
+    /// In every interface language, each combo keeps its selection; the panel scrolls instead.
+    /// The combo is focused first (the same path as when the user tabs onto it, then rolls the wheel).
     /// </summary>
-    [Fact]
-    public void Wheel_over_a_closed_combo_scrolls_the_panel_and_keeps_the_selection()
-        => WithPanel(1.25f, f =>
+    [Theory]
+    [MemberData(nameof(AllLanguages))]
+    public void Wheel_over_a_closed_combo_scrolls_the_panel_and_keeps_the_selection(string lang)
+    {
+        using var _ = Lang.Use(lang);
+        WithPanel(1.25f, f =>
         {
+            Assert.Equal(lang, f.ShownLanguage);
             Assert.True(f.Scrolling);
             f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
             int mid = f.ScrollY;
             Assert.True(mid > 0 && mid < f.ScrollMaximum, $"need room to scroll both ways (Y={mid}, max={f.ScrollMaximum})");
 
-            var combos = new (string Name, ComboBox Box)[]
-            {
-                ("region", f.RegionBox),
-                ("weather", f.WeatherBox),
-                ("season", f.SeasonBox),
-                ("time", f.TimeBox),
-                ("hotkey", f.HotkeyBox),
-                ("language", f.LanguageBox),
-            };
-            foreach (var (name, box) in combos)
+            foreach (var (name, box) in Combos(f))
             {
                 Assert.True(box.Items.Count >= 2, $"{name} should have at least two options");
                 Assert.True(box.SelectedIndex >= 0, $"{name} should already have a selection");
                 Assert.False(box.DroppedDown, $"{name} must stay closed");
+                box.Select();
+                box.Focus();
+                for (int i = 0; i < 2; i++) Application.DoEvents();
+                Assert.True(box.Focused || ReferenceEquals(f.ActiveControl, box), $"{name} [{lang}]: could not focus the combo");
                 int selected = box.SelectedIndex;
                 f.ScrollContentTo(mid);
 
                 SendWheel(box, -120);
                 Assert.False(box.DroppedDown);
                 Assert.Equal(selected, box.SelectedIndex);
-                Assert.True(f.ScrollY > mid, $"{name}: wheel down over a closed combo should scroll the panel ({mid} -> {f.ScrollY})");
+                Assert.True(f.ScrollY > mid, $"{name} [{lang}]: wheel down over a closed combo should scroll the panel ({mid} -> {f.ScrollY})");
 
                 SendWheel(box, 120);
                 Assert.False(box.DroppedDown);
                 Assert.Equal(selected, box.SelectedIndex);
-                Assert.True(f.ScrollY < f.ScrollMaximum, $"{name}: wheel up should move the panel back (Y={f.ScrollY})");
+                Assert.True(f.ScrollY < f.ScrollMaximum, $"{name} [{lang}]: wheel up should move the panel back (Y={f.ScrollY})");
                 Assert.Equal(mid, f.ScrollY);
+            }
+        }, screenHeight: 700, language: lang);
+    }
+
+    /// <summary>
+    /// At the top or bottom of the panel, a wheel that cannot move the offset must still
+    /// leave the closed combo's selection alone and must not throw.
+    /// </summary>
+    [Fact]
+    public void Wheel_over_a_closed_combo_at_the_scroll_edges_keeps_the_selection()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            Assert.True(f.ScrollMaximum > 0);
+            foreach (var (name, box) in Combos(f))
+            {
+                Assert.True(box.SelectedIndex >= 0, name);
+                int selected = box.SelectedIndex;
+                f.ScrollContentTo(0);
+                SendWheel(box, 120);
+                Assert.Equal(0, f.ScrollY);
+                Assert.Equal(selected, box.SelectedIndex);
+                Assert.False(box.DroppedDown);
+
+                f.ScrollContentTo(f.ScrollMaximum);
+                SendWheel(box, -120);
+                Assert.Equal(f.ScrollMaximum, f.ScrollY);
+                Assert.Equal(selected, box.SelectedIndex);
+                Assert.False(box.DroppedDown);
             }
         }, screenHeight: 700);
 
-    /// <summary>An open drop-down list must keep the wheel: the panel offset must not change.</summary>
+    /// <summary>An open drop-down list must keep the wheel: the list scrolls, the panel offset does not.</summary>
     [Fact]
-    public void Wheel_over_an_open_combo_does_not_scroll_the_panel()
+    public void Wheel_over_an_open_combo_scrolls_the_list_and_not_the_panel()
         => WithPanel(1.25f, f =>
         {
             Assert.True(f.Scrolling);
@@ -351,27 +385,174 @@ public class PortalScrollBarTests
             int before = f.ScrollY;
             var box = f.RegionBox;
             Assert.True(box.Items.Count >= 2);
-            box.DroppedDown = true;
-            for (int i = 0; i < 3; i++) Application.DoEvents();
-            Assert.True(box.DroppedDown);
-            SendWheel(box, -120);
-            Assert.True(box.DroppedDown, "the list should stay open");
-            Assert.Equal(before, f.ScrollY);
-            box.DroppedDown = false;
+            int keepMax = box.MaxDropDownItems;
+            int selected = box.SelectedIndex;
+            box.MaxDropDownItems = Math.Min(4, Math.Max(1, box.Items.Count - 2));
+            try
+            {
+                box.DroppedDown = true;
+                for (int i = 0; i < 3; i++) Application.DoEvents();
+                Assert.True(box.DroppedDown);
+                IntPtr list = ComboListHandle(box);
+                Assert.True(list != IntPtr.Zero, "the drop-down list HWND should exist while open");
+                int top = ListTopIndex(list);
+                SendWheelTo(list, -120);
+                Assert.True(box.DroppedDown, "the list should stay open");
+                Assert.Equal(before, f.ScrollY);
+                int topAfter = ListTopIndex(list);
+                Assert.True(topAfter > top, $"wheel down should scroll the open list (top {top} -> {topAfter})");
+
+                SendWheel(box, -120);
+                Assert.True(box.DroppedDown, "wheeling the field of an open combo should not close it");
+                Assert.Equal(before, f.ScrollY);
+            }
+            finally
+            {
+                if (box.DroppedDown) box.DroppedDown = false;
+                box.MaxDropDownItems = keepMax;
+                // Opening the list can move the highlight; pin the committed selection back.
+                if (box.SelectedIndex != selected) box.SelectedIndex = selected;
+            }
         }, screenHeight: 700);
 
-    private const int WM_MOUSEWHEEL = 0x020A;
+    /// <summary>A horizontal wheel over a closed combo must not change the selection or jump the panel.</summary>
+    [Fact]
+    public void Horizontal_wheel_over_a_closed_combo_does_nothing()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            int mid = f.ScrollY;
+            foreach (var (name, box) in Combos(f))
+            {
+                int selected = box.SelectedIndex;
+                SendWheel(box, -120, WM_MOUSEHWHEEL);
+                SendWheel(box, 120, WM_MOUSEHWHEEL);
+                Assert.Equal(selected, box.SelectedIndex);
+                Assert.False(box.DroppedDown);
+                Assert.Equal(mid, f.ScrollY);
+            }
+        }, screenHeight: 700);
 
-    private static void SendWheel(Control c, int delta)
+    /// <summary>Arrow keys on a focused combo still change the option; they must not be stolen to scroll the panel.</summary>
+    [Fact]
+    public void Arrow_keys_on_a_focused_combo_still_change_the_selection()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            int mid = f.ScrollY;
+            var box = f.RegionBox;
+            Assert.True(box.Items.Count >= 2);
+            if (box.SelectedIndex < 0 || box.SelectedIndex >= box.Items.Count - 1)
+                box.SelectedIndex = 0;
+            int selected = box.SelectedIndex;
+            box.Select();
+            box.Focus();
+            for (int i = 0; i < 2; i++) Application.DoEvents();
+            Assert.True(box.Focused || ReferenceEquals(f.ActiveControl, box));
+
+            SendKey(box, Keys.Down);
+            Assert.Equal(selected + 1, box.SelectedIndex);
+            Assert.Equal(mid, f.ScrollY);
+
+            SendKey(box, Keys.Up);
+            Assert.Equal(selected, box.SelectedIndex);
+            Assert.Equal(mid, f.ScrollY);
+        }, screenHeight: 700);
+
+    /// <summary>
+    /// Number boxes are deliberately not in the closed-combo fix: a wheel over one still
+    /// changes its value, and must not be rewritten to scroll the panel instead.
+    /// </summary>
+    [Fact]
+    public void Wheel_over_a_number_box_still_changes_its_value()
+        => WithPanel(1.25f, f =>
+        {
+            Assert.True(f.Scrolling);
+            f.ScrollContentTo(Math.Max(1, f.ScrollMaximum / 2));
+            int mid = f.ScrollY;
+            var boxes = f.AllControls().OfType<NumericUpDown>().Where(n => n.Enabled && n.Visible).ToList();
+            Assert.True(boxes.Count >= 2, $"expected several number boxes, found {boxes.Count}");
+            foreach (var n in boxes)
+            {
+                decimal room = n.Increment * 2;
+                if (n.Maximum - n.Minimum < room) continue;
+                decimal midVal = n.Minimum + Math.Ceiling((n.Maximum - n.Minimum) / 2 / n.Increment) * n.Increment;
+                midVal = Math.Clamp(midVal, n.Minimum + n.Increment, n.Maximum - n.Increment);
+                n.Value = midVal;
+                f.ScrollContentTo(mid);
+                SendWheel(n, 120);
+                Assert.NotEqual(midVal, n.Value);
+                Assert.Equal(mid, f.ScrollY);
+                decimal afterUp = n.Value;
+                SendWheel(n, -120);
+                Assert.NotEqual(afterUp, n.Value);
+                Assert.Equal(mid, f.ScrollY);
+            }
+        }, screenHeight: 700);
+
+    private static (string Name, ComboBox Box)[] Combos(PortalForm f) =>
+    [
+        ("region", f.RegionBox),
+        ("weather", f.WeatherBox),
+        ("season", f.SeasonBox),
+        ("time", f.TimeBox),
+        ("hotkey", f.HotkeyBox),
+        ("language", f.LanguageBox),
+    ];
+
+    private const int WM_MOUSEWHEEL = 0x020A;
+    private const int WM_MOUSEHWHEEL = 0x020E;
+    private const int WM_KEYDOWN = 0x0100;
+    private const int WM_KEYUP = 0x0101;
+    private const int LB_GETTOPINDEX = 0x018E;
+
+    private static void SendWheel(Control c, int delta, int msg = WM_MOUSEWHEEL)
     {
         var p = c.PointToScreen(new Point(Math.Max(1, c.Width / 2), Math.Max(1, c.Height / 2)));
         IntPtr wParam = (IntPtr)(delta << 16);
         IntPtr lParam = (IntPtr)((p.Y << 16) | (p.X & 0xFFFF));
-        Native.SendMessage(c.Handle, WM_MOUSEWHEEL, wParam, lParam);
+        Native.SendMessage(c.Handle, msg, wParam, lParam);
         Application.DoEvents();
     }
 
+    private static void SendWheelTo(IntPtr hwnd, int delta)
+    {
+        Native.SendMessage(hwnd, WM_MOUSEWHEEL, (IntPtr)(delta << 16), IntPtr.Zero);
+        Application.DoEvents();
+    }
+
+    private static void SendKey(Control c, Keys key)
+    {
+        Native.SendMessage(c.Handle, WM_KEYDOWN, (IntPtr)(int)key, IntPtr.Zero);
+        Native.SendMessage(c.Handle, WM_KEYUP, (IntPtr)(int)key, IntPtr.Zero);
+        Application.DoEvents();
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct ComboBoxInfoEx
+    {
+        public int cbSize;
+        public Native.RECT rcItem, rcButton;
+        public int stateButton;
+        public IntPtr hwndCombo, hwndItem, hwndList;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern bool GetComboBoxInfo(IntPtr hwnd, ref ComboBoxInfoEx info);
+
+    private static IntPtr ComboListHandle(ComboBox box)
+    {
+        var info = new ComboBoxInfoEx { cbSize = Marshal.SizeOf<ComboBoxInfoEx>() };
+        return GetComboBoxInfo(box.Handle, ref info) ? info.hwndList : IntPtr.Zero;
+    }
+
+    private static int ListTopIndex(IntPtr hwndList) =>
+        hwndList == IntPtr.Zero ? -1 : unchecked((int)(long)Native.SendMessage(hwndList, LB_GETTOPINDEX, IntPtr.Zero, IntPtr.Zero));
+
     private static int FormY(PortalForm f, Control c) => f.PointToClient(c.PointToScreen(Point.Empty)).Y;
+
 
     private static bool HeaderInView(PortalForm f, Control header)
     {

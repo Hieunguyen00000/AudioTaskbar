@@ -2117,17 +2117,21 @@ internal sealed class PortalForm : Form
 
         private const int WM_PAINT = 0x000F;
         private const int WM_MOUSEWHEEL = 0x020A;
+        private const int WM_MOUSEHWHEEL = 0x020E;
 
         protected override void WndProc(ref Message m)
         {
             // Native COMBOBOX changes SelectedIndex on the wheel even when the list is closed.
-            // Swallow that message and let the panel scroll instead. An open list keeps the
-            // default behaviour so the wheel can move through the items.
-            if (m.Msg == WM_MOUSEWHEEL && !DroppedDown)
+            // A vertical wheel scrolls the panel instead. A horizontal wheel is ignored (no
+            // selection change, no vertical jump). An open list keeps the default behaviour.
+            if ((m.Msg == WM_MOUSEWHEEL || m.Msg == WM_MOUSEHWHEEL) && !DroppedDown)
             {
-                int delta = unchecked((short)((m.WParam.ToInt64() >> 16) & 0xFFFF));
-                if (FindForm() is PortalForm panel)
-                    panel.HandleMouseWheel(delta);
+                if (m.Msg == WM_MOUSEWHEEL)
+                {
+                    int delta = unchecked((short)((m.WParam.ToInt64() >> 16) & 0xFFFF));
+                    if (FindForm() is PortalForm panel)
+                        panel.HandleMouseWheel(delta);
+                }
                 return;
             }
             base.WndProc(ref m);
