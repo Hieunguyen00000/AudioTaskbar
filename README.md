@@ -31,12 +31,19 @@ Windows 11 64-bit. Không cần quyền Administrator, không cần cài .NET.
 
 1. Tải từ [Release mới nhất](https://github.com/Hieunguyen00000/HalcyonTaskbar/releases/latest):
    - **`AudioTaskbar.exe`** — bản portable, double-click là chạy; hoặc
-   - **`AudioTaskbar-Setup-5.4.3.exe`** — bộ cài theo user (shortcut, tùy chọn khởi động cùng Windows).
+   - **`AudioTaskbar-Setup-5.5.0.exe`** — bộ cài theo user (shortcut, tùy chọn khởi động cùng Windows).
 2. Tìm icon **Halcyon Taskbar** ở khay hệ thống (gần đồng hồ, đôi khi nằm trong mũi tên overflow).
 3. Nhấn **F8** để bật/tắt hiệu ứng. Nhấp đúp icon khay để mở bảng điều khiển.
 
 > **Smart App Control / SmartScreen.** Bản phát hành hiện **chưa ký số**, nên Windows có thể cảnh báo hoặc chặn file tải từ internet (đặc biệt khi Smart App Control đang bật). SmartScreen: *More info* → *Run anyway*. Chi tiết và lộ trình ký số miễn phí: [Code signing policy](docs/CODE_SIGNING.md). Khi `TaskbarTap.dll` bị chặn, app tự chuyển sang chế độ khoét icon an toàn — không lách SAC.
 
+
+## Có gì mới trong v5.5.0
+
+- **Đổi tên hiển thị thành Halcyon Taskbar.** Tên trên bảng điều khiển, khay hệ thống, lối tắt và Microsoft Store là Halcyon Taskbar (mọi ngôn ngữ).
+- **Repo GitHub chuyển sang** [`Hieunguyen00000/HalcyonTaskbar`](https://github.com/Hieunguyen00000/HalcyonTaskbar). Đường dẫn cũ `Hieunguyen00000/AudioTaskbar` vẫn 301-redirect; bộ cập nhật tự đổi `updateRepo` đã lưu sang tên mới.
+- **Nâng cấp từ v5.4.3 không đổi danh tính.** Tên file `AudioTaskbar.exe` / `AudioTaskbar-Setup-5.5.0.exe`, thư mục cài, khóa gỡ cài, mutex, AppData và định danh MSIX giữ nguyên — cài đè / cập nhật tại chỗ như các bản trước.
+- **Thoát app trả taskbar về đúng như cũ.** Bản trước khi thoát xóa luôn nền gốc của taskbar nên thanh bị trong suốt cho tới khi khởi động lại Explorer. Giờ TaskbarTap chỉ ẩn nền bằng Opacity, ghi nhớ giá trị gốc ngay trước khi đổi và trả lại đúng giá trị đó khi thoát; nếu app bị tắt cưỡng bức (End task, crash) TaskbarTap tự trả taskbar về. Sau khi cập nhật từ v5.4.3, hãy khởi động lại Windows Explorer hoặc đăng xuất một lần để nạp TaskbarTap mới.
 
 ## Có gì mới trong v5.4.3
 
