@@ -24,6 +24,7 @@
 #include <shlobj.h>
 #include <strsafe.h>
 #include <new>
+#include <stdlib.h>
 
 // {E8A31B2C-7D4F-4C19-B6A1-9F3E2C8D4A10}
 static const CLSID CLSID_TaskbarTap =
@@ -45,6 +46,14 @@ static const wchar_t kAliveEvent[]    = L"Local\\AudioTaskbar.Tap.Alive3";
 // Explorer, so a fresh injection after its site was released is safe.
 static const wchar_t kLoadedEvent[]   = L"Local\\AudioTaskbar.Tap.Loaded3";
 static const wchar_t kRestoredEvent[] = L"Local\\AudioTaskbar.Tap.Restored";
+// Exact-restore TAP: created once at DLL load. Tells the host this copy writes the captured originals back on restore
+// (older copies cleared the stock fill) and watches the host lease below.
+static const wchar_t kExactRestoreEvent[] = L"Local\\AudioTaskbar.Tap.ExactRestore";
+// Host lease: the host owns this mutex for its whole life. When it is free, abandoned or gone while the bar is
+// ours (End task, a crash that skipped every handler, an uninstaller that had to kill the process), the
+// worker hands the stock taskbar back by itself.
+static const wchar_t kHostLeaseMutex[] = L"Local\\AudioTaskbar.Tap.HostLease";
+static HANDLE g_exactRestore = nullptr;
 static HANDLE g_alive = nullptr;
 static HANDLE g_loaded = nullptr;
 static HWND g_msgWnd = nullptr;
@@ -124,19 +133,105 @@ static void WriteStatus(const wchar_t* state, int patched, const wchar_t* error)
 
 
 // ---------- patched element record ----------
+// Exact restore: every change keeps what Explorer had right before it, and a restore writes exactly that back.
+// Earlier builds always restored with ClearProperty. On the 26H2 taskbar the stock BackgroundFill brush is
+// set by the TaskbarBackground template, which XAML reports as the element's own value, so ClearProperty
+// removed the stock brush instead of returning to it and the bar stayed see-through after the app quit.
+// The main patch is now Opacity=0 on BackgroundFill / BackgroundStroke: Explorer does not set Opacity on
+// them, so the stock Fill brush (and its theme binding) is never replaced at all, and the restore is a plain
+// ClearProperty of a property we were the only one to set. If Opacity cannot be patched, the older Fill /
+// Visibility patch is used, again with the captured original written back on restore.
+enum RestoreKind { RestoreClear = 0, RestoreHandle = 1, RestoreText = 2 };
+
+static const int kTextMax = 128;
+
 struct PatchRecord
 {
     InstanceHandle element;
-    unsigned int propIndex;
-    InstanceHandle originalValue;
-    bool originalWasNull;
-    bool isFill;          // else Visibility
-    bool active;
-    bool removed;         // element left the tree: never touch its handle again
+    wchar_t elementType[kTextMax];
+    bool isFill;              // BackgroundFill, else BackgroundStroke
+    bool active;              // our value is on the element right now
+    bool removed;             // element left the tree: never touch its handle again
+    bool viaOpacity;          // Opacity=0 patch (else legacy Fill / Visibility)
+    unsigned int propIndex;   // the property we changed (valid once applied)
+    RestoreKind restoreKind;  // how to put the captured original back
+    InstanceHandle savedHandle;
+    wchar_t savedType[kTextMax];
+    wchar_t savedValue[kTextMax];
+};
+
+// The effective value of one property, read from GetPropertyValuesChain before we change it.
+struct PropSnapshot
+{
+    bool found;
+    unsigned int index;
+    int source;               // BaseValueSource of the effective entry
+    bool isNull;
+    bool isHandle;
+    bool textComplete;        // value / type fit in the buffers
+    InstanceHandle handle;
+    wchar_t valueType[kTextMax];
+    wchar_t value[kTextMax];
 };
 
 static const int kMaxPatches = 32;
 static const int kMaxLogNames = 48;
+
+static void FreeChain(PropertyChainSource* sources, unsigned int sourceCount,
+                      PropertyChainValue* props, unsigned int propCount)
+{
+    if (sources)
+    {
+        for (unsigned int i = 0; i < sourceCount; ++i)
+        {
+            SysFreeString(sources[i].TargetType);
+            SysFreeString(sources[i].Name);
+            SysFreeString(sources[i].SrcInfo.FileName);
+            SysFreeString(sources[i].SrcInfo.Hash);
+        }
+        CoTaskMemFree(sources);
+    }
+    if (props)
+    {
+        for (unsigned int i = 0; i < propCount; ++i)
+        {
+            SysFreeString(props[i].Type);
+            SysFreeString(props[i].DeclaringType);
+            SysFreeString(props[i].ValueType);
+            SysFreeString(props[i].ItemType);
+            SysFreeString(props[i].Value);
+            SysFreeString(props[i].PropertyName);
+        }
+        CoTaskMemFree(props);
+    }
+}
+
+static bool CopyText(wchar_t* dst, const wchar_t* src)
+{
+    dst[0] = 0;
+    if (!src) return true;
+    return SUCCEEDED(StringCchCopyW(dst, kTextMax, src));
+}
+
+// Sources whose value is not the element's own (local) value: ClearProperty returns to them exactly.
+static bool ClearRestoresSource(int source)
+{
+    switch (source)
+    {
+    case BaseValueSourceDefault:
+    case BaseValueSourceBuiltInStyle:
+    case BaseValueSourceStyle:
+    case Inherited:
+    case DefaultStyleTrigger:
+    case StyleTrigger:
+    case ImplicitStyleReference:
+        return true;
+    default:
+        // Local, ParentTemplate (reported as local on UWP XAML), triggers, visual states, unknown:
+        // write the captured value back instead of clearing it.
+        return false;
+    }
+}
 
 class TapSite;
 
@@ -169,18 +264,18 @@ public:
     void RestoreAll()
     {
         m_enabled = false; // new BackgroundFill elements are only remembered until Apply
-        if (!m_svc) return;
-        for (int i = 0; i < m_patchCount; ++i)
+        int n = 0;
+        if (m_svc)
         {
-            PatchRecord& r = m_patches[i];
-            if (!r.active || r.removed) continue;
-            if (r.originalWasNull)
-                m_svc->ClearProperty(r.element, r.propIndex);
-            else
-                m_svc->SetProperty(r.element, r.originalValue, r.propIndex);
-            r.active = false;
+            for (int i = 0; i < m_patchCount; ++i)
+            {
+                PatchRecord& r = m_patches[i];
+                if (!r.active || r.removed) continue;
+                RestoreRecord(r);
+                ++n;
+            }
         }
-        Log(L"Restored %d patched element(s).", m_patchCount);
+        Log(L"Restored %d patched element(s) to their captured originals.", n);
         WriteStatus(L"restored", 0, L"");
         HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, kRestoredEvent);
         if (ev) { SetEvent(ev); CloseHandle(ev); }
@@ -195,17 +290,8 @@ public:
         {
             PatchRecord& r = m_patches[i];
             if (r.removed) continue;
-            InstanceHandle val = 0;
-            HRESULT hr = r.isFill
-                ? CreateTransparentBrush(L"Windows.UI.Xaml.Shapes.Rectangle", &val)
-                : CreateCollapsed(&val);
-            if (FAILED(hr)) continue;
-            hr = m_svc->SetProperty(r.element, val, r.propIndex);
-            if (SUCCEEDED(hr))
-            {
-                r.active = true;
-                ++n;
-            }
+            // Already ours: patching again would capture our own value as the "original".
+            if (r.active || SUCCEEDED(ApplyRecord(r))) ++n;
         }
         Log(L"Reapplied %d element(s).", n);
         WriteStatus(n > 0 ? L"patched" : L"reapply-empty", n, L"");
@@ -294,25 +380,26 @@ public:
         bool isStroke = (lstrcmpiW(name, L"BackgroundStroke") == 0);
         if (!isFill && !isStroke) return S_OK;
 
+        PatchRecord* r = FindOrAddRecord(element.Handle, type, isFill);
+        if (!r) { Log(L"No room to track %s.", name); return S_OK; }
+
         if (!m_enabled)
         {
             // Host is not running (or asked for restore): remember the element so a later
             // Apply can patch it, but leave the stock taskbar background untouched.
-            unsigned int idx = 0;
-            HRESULT fh = FindProperty(element.Handle, isFill ? L"Fill" : L"Visibility", &idx);
-            if (SUCCEEDED(fh)) RememberOnly(element.Handle, idx, isFill);
             Log(L"Remembered %s while disabled.", name);
             return S_OK;
         }
+        if (r->active) return S_OK;
 
-        HRESULT hr = isFill ? PatchFill(element, type) : PatchStroke(element);
+        HRESULT hr = ApplyRecord(*r);
         if (SUCCEEDED(hr))
         {
             int n = ActivePatches();
             WriteStatus(L"patched", n, L"");
             HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, kAppliedEvent);
             if (ev) { SetEvent(ev); CloseHandle(ev); }
-            Log(L"Patched %s (active=%d) type='%s'", name, n, type);
+            Log(L"Patched %s via %s (active=%d) type='%s'", name, r->viaOpacity ? L"Opacity" : (isFill ? L"Fill" : L"Visibility"), n, type);
         }
         else
         {
@@ -329,26 +416,164 @@ public:
     }
 
 private:
-    HRESULT FindProperty(InstanceHandle handle, const wchar_t* propName, unsigned int* index)
+    PatchRecord* FindOrAddRecord(InstanceHandle element, const wchar_t* type, bool isFill)
     {
+        for (int i = 0; i < m_patchCount; ++i)
+            if (m_patches[i].element == element && !m_patches[i].removed)
+                return &m_patches[i];
+        if (m_patchCount >= kMaxPatches) Compact();
+        if (m_patchCount >= kMaxPatches) return nullptr;
+        PatchRecord& rec = m_patches[m_patchCount++];
+        ZeroMemory(&rec, sizeof(rec));
+        rec.element = element;
+        CopyText(rec.elementType, type);
+        rec.isFill = isFill;
+        return &rec;
+    }
+
+    HRESULT ReadProperty(InstanceHandle handle, const wchar_t* propName, PropSnapshot* snap)
+    {
+        ZeroMemory(snap, sizeof(*snap));
+        snap->source = BaseValueSourceUnknown;
         unsigned int sourceCount = 0, propCount = 0;
         PropertyChainSource* sources = nullptr;
         PropertyChainValue* props = nullptr;
         HRESULT hr = m_svc->GetPropertyValuesChain(handle, &sourceCount, &sources, &propCount, &props);
         if (FAILED(hr)) return hr;
-        hr = E_NOTFOUND;
+        int pick = -1;
         for (unsigned int i = 0; i < propCount; ++i)
         {
-            if (props[i].PropertyName && lstrcmpiW(props[i].PropertyName, propName) == 0)
+            if (!props[i].PropertyName || lstrcmpiW(props[i].PropertyName, propName) != 0) continue;
+            if (pick < 0) pick = (int)i;
+            // The chain lists every source of the property; the one that is not overridden is in effect.
+            if (!props[i].Overridden) { pick = (int)i; break; }
+        }
+        if (pick >= 0)
+        {
+            const PropertyChainValue& v = props[pick];
+            snap->found = true;
+            snap->index = v.Index;
+            if (v.PropertyChainIndex < sourceCount) snap->source = sources[v.PropertyChainIndex].Source;
+            snap->isNull = (v.MetadataBits & IsValueNull) != 0;
+            snap->isHandle = (v.MetadataBits & IsValueHandle) != 0;
+            snap->textComplete = CopyText(snap->valueType, v.ValueType) && CopyText(snap->value, v.Value);
+            if (snap->isHandle && v.Value && v.Value[0])
             {
-                *index = props[i].Index;
-                hr = S_OK;
-                break;
+                wchar_t* end = nullptr;
+                unsigned long long h = _wcstoui64(v.Value, &end, 0);
+                if (end && end != v.Value && *end == 0) snap->handle = (InstanceHandle)h;
+            }
+            hr = S_OK;
+        }
+        else hr = E_NOTFOUND;
+        FreeChain(sources, sourceCount, props, propCount);
+        return hr;
+    }
+
+    // Decide how the value in effect now will be written back. Called right before each change.
+    void Capture(PatchRecord& r, const PropSnapshot& snap, const wchar_t* what)
+    {
+        r.savedHandle = 0;
+        r.savedType[0] = 0;
+        r.savedValue[0] = 0;
+        if (ClearRestoresSource(snap.source) || snap.isNull)
+            r.restoreKind = RestoreClear;
+        else if (snap.isHandle && snap.handle)
+        {
+            r.restoreKind = RestoreHandle;
+            r.savedHandle = snap.handle;
+        }
+        else if (!snap.isHandle && snap.textComplete && snap.valueType[0] && snap.value[0])
+        {
+            r.restoreKind = RestoreText;
+            CopyText(r.savedType, snap.valueType);
+            CopyText(r.savedValue, snap.value);
+        }
+        else
+            r.restoreKind = RestoreClear; // nothing we can hold on to: best effort
+        Log(L"Captured %s %s: source=%d null=%d handle=%d restore=%s value='%s'",
+            r.isFill ? L"BackgroundFill" : L"BackgroundStroke", what, snap.source, snap.isNull ? 1 : 0,
+            snap.isHandle ? 1 : 0,
+            r.restoreKind == RestoreClear ? L"clear" : (r.restoreKind == RestoreHandle ? L"handle" : L"text"),
+            snap.value);
+    }
+
+    void RestoreRecord(PatchRecord& r)
+    {
+        HRESULT hr = E_FAIL;
+        if (r.restoreKind == RestoreHandle && r.savedHandle)
+            hr = m_svc->SetProperty(r.element, r.savedHandle, r.propIndex);
+        else if (r.restoreKind == RestoreText)
+        {
+            InstanceHandle val = 0;
+            BSTR t = SysAllocString(r.savedType);
+            BSTR v = SysAllocString(r.savedValue);
+            if (t && v) hr = m_svc->CreateInstance(t, v, &val);
+            if (t) SysFreeString(t);
+            if (v) SysFreeString(v);
+            if (SUCCEEDED(hr)) hr = m_svc->SetProperty(r.element, val, r.propIndex);
+        }
+        if (r.restoreKind == RestoreClear || FAILED(hr))
+        {
+            if (r.restoreKind != RestoreClear)
+                Log(L"Writing the captured original back failed hr=0x%08X; clearing instead.", hr);
+            m_svc->ClearProperty(r.element, r.propIndex);
+        }
+        r.active = false;
+    }
+
+    HRESULT CreateZeroOpacity(const wchar_t* reportedType, InstanceHandle* out)
+    {
+        const wchar_t* types[] = { reportedType, L"Double", L"Windows.Foundation.Double", L"System.Double" };
+        HRESULT hr = E_FAIL;
+        for (int i = 0; i < 4 && FAILED(hr); ++i)
+        {
+            if (!types[i] || !types[i][0]) continue;
+            BSTR t = SysAllocString(types[i]);
+            BSTR v = SysAllocString(L"0");
+            if (t && v) hr = m_svc->CreateInstance(t, v, out);
+            if (t) SysFreeString(t);
+            if (v) SysFreeString(v);
+        }
+        return hr;
+    }
+
+    // Capture the value in effect, then put ours on. Opacity first; Fill / Visibility only as a fallback.
+    HRESULT ApplyRecord(PatchRecord& r)
+    {
+        if (!m_svc || r.removed) return E_FAIL;
+        PropSnapshot snap;
+        InstanceHandle val = 0;
+        HRESULT hr = ReadProperty(r.element, L"Opacity", &snap);
+        if (SUCCEEDED(hr)) hr = CreateZeroOpacity(snap.valueType, &val);
+        if (SUCCEEDED(hr))
+        {
+            Capture(r, snap, L"Opacity");
+            hr = m_svc->SetProperty(r.element, val, snap.index);
+            if (SUCCEEDED(hr))
+            {
+                r.viaOpacity = true;
+                r.propIndex = snap.index;
+                r.active = true;
+                return S_OK;
             }
         }
-        if (sources) CoTaskMemFree(sources);
-        if (props) CoTaskMemFree(props);
-        return hr;
+        Log(L"Opacity patch unavailable (hr=0x%08X); using the %s patch.", hr, r.isFill ? L"Fill" : L"Visibility");
+
+        const wchar_t* prop = r.isFill ? L"Fill" : L"Visibility";
+        hr = ReadProperty(r.element, prop, &snap);
+        if (FAILED(hr) && !r.isFill) { prop = L"Fill"; hr = ReadProperty(r.element, prop, &snap); }
+        if (FAILED(hr)) return hr;
+        bool fillProp = lstrcmpiW(prop, L"Fill") == 0;
+        hr = fillProp ? CreateTransparentBrush(r.elementType, &val) : CreateCollapsed(&val);
+        if (FAILED(hr)) return hr;
+        Capture(r, snap, prop);
+        hr = m_svc->SetProperty(r.element, val, snap.index);
+        if (FAILED(hr)) return hr;
+        r.viaOpacity = false;
+        r.propIndex = snap.index;
+        r.active = true;
+        return S_OK;
     }
 
     const wchar_t* BrushTypeFromElementType(const wchar_t* type)
@@ -402,121 +627,6 @@ private:
         for (int i = 0; i < m_patchCount; ++i)
             if (!m_patches[i].removed) m_patches[w++] = m_patches[i];
         m_patchCount = w;
-    }
-
-    void RememberOnly(InstanceHandle element, unsigned int index, bool isFill)
-    {
-        for (int i = 0; i < m_patchCount; ++i)
-            if (m_patches[i].element == element && m_patches[i].propIndex == index && !m_patches[i].removed)
-                return;
-        if (m_patchCount >= kMaxPatches) Compact();
-        if (m_patchCount >= kMaxPatches) return;
-        PatchRecord rec{};
-        rec.element = element;
-        rec.propIndex = index;
-        rec.originalWasNull = true;
-        rec.isFill = isFill;
-        rec.active = false;
-        rec.removed = false;
-        m_patches[m_patchCount++] = rec;
-    }
-
-    HRESULT RememberAndSet(InstanceHandle element, unsigned int index, InstanceHandle newValue, bool isFill)
-    {
-        if (m_patchCount >= kMaxPatches) Compact();
-        if (m_patchCount >= kMaxPatches) return E_OUTOFMEMORY;
-        // Avoid double-patching the same element.
-        for (int i = 0; i < m_patchCount; ++i)
-        {
-            if (m_patches[i].element == element && m_patches[i].propIndex == index && !m_patches[i].removed)
-            {
-                if (!m_patches[i].active)
-                {
-                    HRESULT hr = m_svc->SetProperty(element, newValue, index);
-                    if (SUCCEEDED(hr)) m_patches[i].active = true;
-                    return hr;
-                }
-                return S_FALSE;
-            }
-        }
-
-        // Read current value handle if present, via GetPropertyValuesChain.
-        unsigned int sourceCount = 0, propCount = 0;
-        PropertyChainSource* sources = nullptr;
-        PropertyChainValue* props = nullptr;
-        InstanceHandle original = 0;
-        bool wasNull = true;
-        HRESULT hr = m_svc->GetPropertyValuesChain(element, &sourceCount, &sources, &propCount, &props);
-        if (SUCCEEDED(hr) && props)
-        {
-            for (unsigned int i = 0; i < propCount; ++i)
-            {
-                if (props[i].Index == index)
-                {
-                    wasNull = (props[i].MetadataBits & IsValueNull) != 0;
-                    if (!wasNull && (props[i].MetadataBits & IsValueHandle) && props[i].Value)
-                    {
-                        // Value is not a handle integer in the string reliably;
-                        // Register the live inspectable instead.
-                    }
-                    break;
-                }
-            }
-        }
-        if (sources) CoTaskMemFree(sources);
-        if (props) CoTaskMemFree(props);
-
-        if (m_diag)
-        {
-            IInspectable* insp = nullptr;
-            if (SUCCEEDED(m_diag->GetIInspectableFromHandle(element, &insp)) && insp)
-            {
-                // Keep a handle to the original by registering after we read it
-                // through SetProperty later on restore via Clear+reapply of saved handle.
-                insp->Release();
-            }
-        }
-
-        hr = m_svc->SetProperty(element, newValue, index);
-        if (FAILED(hr)) return hr;
-
-        PatchRecord rec{};
-        rec.element = element;
-        rec.propIndex = index;
-        rec.originalValue = original;
-        rec.originalWasNull = true; // safest restore: ClearProperty (revert to style/default)
-        rec.isFill = isFill;
-        rec.active = true;
-        m_patches[m_patchCount++] = rec;
-        return S_OK;
-    }
-
-    HRESULT PatchFill(const VisualElement& element, const wchar_t* type)
-    {
-        unsigned int index = 0;
-        HRESULT hr = FindProperty(element.Handle, L"Fill", &index);
-        if (FAILED(hr)) return hr;
-        InstanceHandle brush = 0;
-        hr = CreateTransparentBrush(type, &brush);
-        if (FAILED(hr)) return hr;
-        return RememberAndSet(element.Handle, index, brush, true);
-    }
-
-    HRESULT PatchStroke(const VisualElement& element)
-    {
-        unsigned int index = 0;
-        HRESULT hr = FindProperty(element.Handle, L"Visibility", &index);
-        if (FAILED(hr))
-            hr = FindProperty(element.Handle, L"Fill", &index);
-        if (FAILED(hr)) return hr;
-
-        InstanceHandle val = 0;
-        // Prefer Visibility=Collapsed; fall back to transparent fill.
-        hr = CreateCollapsed(&val);
-        if (FAILED(hr))
-            hr = CreateTransparentBrush(element.Type, &val);
-        if (FAILED(hr)) return hr;
-        return RememberAndSet(element.Handle, index, val, false);
     }
 
     LONG m_ref;
@@ -693,6 +803,19 @@ private:
         return 0;
     }
 
+    // True while a host process owns the lease. Takes the mutex for an instant when it is free (or abandoned
+    // by a host that died) and releases it right away, so a starting host can always take it.
+    static bool HostLeaseHeld()
+    {
+        HANDLE m = OpenMutexW(SYNCHRONIZE | MUTEX_MODIFY_STATE, FALSE, kHostLeaseMutex);
+        if (!m) return false;
+        DWORD w = WaitForSingleObject(m, 0);
+        bool held = (w == WAIT_TIMEOUT);
+        if (w == WAIT_OBJECT_0 || w == WAIT_ABANDONED) ReleaseMutex(m);
+        CloseHandle(m);
+        return held;
+    }
+
     static DWORD WINAPI WorkerProc(LPVOID param)
     {
         TapSite* self = static_cast<TapSite*>(param);
@@ -702,12 +825,24 @@ private:
         HANDLE handles[3] = { evRestore, evApply, evStop };
         // Persistent-service marker: exists while this worker (and its XAML site) is alive.
         if (!g_alive) g_alive = CreateEventW(nullptr, TRUE, FALSE, kAliveEvent);
-        Log(L"TAP service alive (v3: reusable, UI-thread dispatch).");
+        Log(L"TAP service alive (v3: reusable, UI-thread dispatch, host lease watch).");
+        bool hostSeen = false;   // armed once a host holding the lease was seen
         for (;;)
         {
             DWORD w = WaitForMultipleObjects(3, handles, FALSE, 500);
             if (self->m_stop) break;
-            if (w == WAIT_OBJECT_0)
+            if (w == WAIT_TIMEOUT)
+            {
+                if (HostLeaseHeld()) hostSeen = true;
+                else if (hostSeen)
+                {
+                    // Hosts without the lease (older builds) never take the lease, so this only fires for a host that had it.
+                    hostSeen = false;
+                    Log(L"Host left without handing the taskbar back — restoring the stock taskbar.");
+                    if (g_msgWnd) PostMessageW(g_msgWnd, WM_TAP_RESTORE, 0, 0);
+                }
+            }
+            else if (w == WAIT_OBJECT_0)
             {
                 ResetEvent(evRestore);
                 Log(L"Restore requested.");
@@ -811,6 +946,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID)
         g_hinst = h;
         DisableThreadLibraryCalls(h);
         if (!g_loaded) g_loaded = CreateEventW(nullptr, TRUE, FALSE, kLoadedEvent);
+        if (!g_exactRestore) g_exactRestore = CreateEventW(nullptr, TRUE, FALSE, kExactRestoreEvent);
         Log(L"TaskbarTap loaded in PID %u", GetCurrentProcessId());
     }
     else if (reason == DLL_PROCESS_DETACH)

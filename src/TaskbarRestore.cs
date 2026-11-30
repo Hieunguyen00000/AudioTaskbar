@@ -77,6 +77,17 @@ internal sealed class NamedEventTapChannel : ITapChannel
     internal const string ApplyName = "Local\\AudioTaskbar.Tap.Apply";
     internal const string RestoredName = "Local\\AudioTaskbar.Tap.Restored";
     internal const string AliveName = "Local\\AudioTaskbar.Tap.Alive3";
+    /// <summary>Created by a TaskbarTap.dll with exact restore, which writes the captured stock values back on restore.</summary>
+    internal const string ExactRestoreName = "Local\\AudioTaskbar.Tap.ExactRestore";
+    /// <summary>Owned by the running app for its whole life; the TAP restores the bar by itself when it is not.</summary>
+    internal const string HostLeaseName = "Local\\AudioTaskbar.Tap.HostLease";
+
+    /// <summary>The TaskbarTap copy in the current Explorer has the exact-restore fix.</summary>
+    public static bool ExactRestoreLoaded()
+    {
+        if (EventWaitHandle.TryOpenExisting(ExactRestoreName, out var ev)) { ev.Dispose(); return true; }
+        return false;
+    }
 
     public bool ServiceAlive
     {
@@ -134,6 +145,14 @@ internal static class TaskbarRestorePolicy
     /// </summary>
     public static bool RestoreAtStartup(bool tapServiceAlive) => tapServiceAlive;
 
+    /// <summary>
+    /// An older TaskbarTap (without exact restore) is still loaded in this Explorer (it stays until Explorer restarts, and the
+    /// app reuses it). That copy clears the stock taskbar fill on restore instead of putting it back, so the bar
+    /// stays see-through after quitting until Explorer restarts once. Tell the user once per start.
+    /// </summary>
+    public static bool NeedsExplorerRestartForExactRestore(bool tapLoaded, bool exactRestoreLoaded)
+        => tapLoaded && !exactRestoreLoaded;
+
     public const int WM_QUERYENDSESSION = 0x0011;
     public const int WM_ENDSESSION = 0x0016;
 
@@ -155,5 +174,65 @@ internal static class TaskbarHandback
         try { outcome = restoreTap(); } catch (Exception ex) { log("Handback: TAP restore failed: " + ex.Message); }
         try { restoreComposition(); } catch (Exception ex) { log("Handback: composition restore failed: " + ex.Message); }
         return outcome;
+    }
+}
+
+/// <summary>
+/// The app's half of the host lease: a named mutex the app owns from start to exit. TaskbarTap.dll (exact-restore builds)
+/// checks it every half second while the bar is patched and restores the stock taskbar by itself when the
+/// app is gone without a restore (End task, a crash no handler saw, an uninstaller that had to kill it).
+/// Owned by the thread that called <see cref="Acquire"/>; a process that dies leaves it abandoned, which the
+/// TAP treats the same as released.
+/// </summary>
+internal sealed class TapHostLease : IDisposable
+{
+    private readonly Mutex _mutex;
+    private bool _owned;
+
+    private TapHostLease(Mutex mutex, bool owned)
+    {
+        _mutex = mutex;
+        _owned = owned;
+    }
+
+    public bool Owned => _owned;
+
+    /// <summary>
+    /// Take the lease. The TAP only holds it for an instant while probing, so a short wait always wins;
+    /// an abandoned lease (the previous run died) is taken over.
+    /// </summary>
+    public static TapHostLease? Acquire(string name, TimeSpan wait, Action<string>? log = null)
+    {
+        try
+        {
+            var m = new Mutex(false, name);
+            bool owned;
+            try { owned = m.WaitOne(wait); }
+            catch (AbandonedMutexException)
+            {
+                owned = true;
+                log?.Invoke("Host lease: the previous run ended without releasing it (taken over).");
+            }
+            if (!owned) log?.Invoke("Host lease: could not take " + name + " — the TAP will not restore on its own if this run is killed.");
+            return new TapHostLease(m, owned);
+        }
+        catch (Exception ex)
+        {
+            log?.Invoke("Host lease: " + ex.Message);
+            return null;
+        }
+    }
+
+    public static TapHostLease? Acquire(Action<string>? log = null)
+        => Acquire(NamedEventTapChannel.HostLeaseName, TimeSpan.FromSeconds(2), log);
+
+    public void Dispose()
+    {
+        if (_owned)
+        {
+            try { _mutex.ReleaseMutex(); } catch { }
+            _owned = false;
+        }
+        _mutex.Dispose();
     }
 }

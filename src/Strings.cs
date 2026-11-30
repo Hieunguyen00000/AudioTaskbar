@@ -238,6 +238,7 @@ internal static class S
     public static string BalloonBadHotkey(string hotkey) => F(nameof(BalloonBadHotkey), hotkey);
     public static string BalloonHotkeyFailed(string hotkey) => F(nameof(BalloonHotkeyFailed), hotkey);
     public static string BalloonReloaded => Get();
+    public static string BalloonRestartExplorerOnce => Get();
     public static string CrashMessage(string error) => F(nameof(CrashMessage), error);
 
     // ---- updates ----
@@ -411,6 +412,13 @@ internal static class S
         [nameof(BalloonBadHotkey)] = new[] { "Không hiểu phím tắt '{0}'. Sửa hotkey trong config.json.", "Unknown hotkey '{0}'. Fix \"hotkey\" in config.json.", "ホットキー「{0}」を認識できません。config.json の hotkey を修正してください。", "无法识别快捷键“{0}”。请在 config.json 中修改 hotkey。" },
         [nameof(BalloonHotkeyFailed)] = new[] { "Không đăng ký được {0} (có thể đang dùng bởi app khác). Đổi hotkey trong config.json.", "Couldn't register {0} (another app may be using it). Change \"hotkey\" in config.json.", "{0} を登録できませんでした（他のアプリが使用している可能性があります）。config.json の hotkey を変更してください。", "无法注册 {0}（可能已被其他应用占用）。请在 config.json 中更改 hotkey。" },
         [nameof(BalloonReloaded)] = new[] { "Đã tải lại cấu hình.", "Settings reloaded.", "設定を再読み込みしました。", "已重新加载设置。" },
+        [nameof(BalloonRestartExplorerOnce)] = new[]
+        {
+            "Để thanh taskbar trở lại đúng như cũ khi thoát app, hãy khởi động lại Windows Explorer hoặc đăng xuất một lần.",
+            "To have the taskbar come back exactly as it was when you quit, restart Windows Explorer or sign out once.",
+            "終了時にタスクバーを元どおりに戻すため、Windows エクスプローラーを一度再起動するか、サインアウトしてください。",
+            "为了在退出时让任务栏完全恢复原样，请重启一次 Windows 资源管理器或注销一次。"
+        },
         [nameof(CrashMessage)] = new[]
         {
             "Halcyon Taskbar gặp lỗi và đã dừng.\n\n{0}\n\nXem log: %LOCALAPPDATA%\\AudioTaskbar\\app.log",

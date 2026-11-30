@@ -175,6 +175,11 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         // otherwise keep the bar transparent (and be mistaken for Windows' own look).
         if (TaskbarRestorePolicy.RestoreAtStartup(TaskbarTapHost.TapServiceAlive()))
             TaskbarTapHost.RestoreLiveTap(m => Log("Startup baseline: " + m), unknownState: true, TaskbarRestorePolicy.AckTimeout);
+        if (TaskbarRestorePolicy.NeedsExplorerRestartForExactRestore(TaskbarTapHost.TapV3Loaded(), NamedEventTapChannel.ExactRestoreLoaded()))
+        {
+            Log("TAP: Explorer still holds an older TaskbarTap (without exact restore), which clears the stock taskbar fill on restore. Restart Explorer (or sign out) once so the taskbar comes back fully when the app quits.");
+            try { _tray.ShowBalloonTip(8000, S.AppName, S.BalloonRestartExplorerOnce, ToolTipIcon.Info); } catch { }
+        }
 
         SyncOverlays();
         if (WantsSealedTaskbar())

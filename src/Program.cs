@@ -55,6 +55,9 @@ internal static class Program
         // Per-Monitor V2 before any window exists: UIA rects, GetWindowRect and our
         // layered windows then all speak the same physical pixels at 100/125/150 %.
         try { SetProcessDpiAwarenessContext(new IntPtr(-4)); } catch { }
+        // Taken before anything can patch the taskbar and held by this (main) thread until Main returns, so the
+        // TAP in Explorer can tell when this process is gone without having restored the bar.
+        using var hostLease = TapHostLease.Acquire(LogLine);
         Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -97,6 +100,7 @@ internal static class Program
         finally
         {
             GC.KeepAlive(mutex);
+            GC.KeepAlive(hostLease);
         }
     }
 
