@@ -128,6 +128,11 @@ public sealed class AppConfig
     /// </summary>
     public bool ShowIconPadding { get; set; } = true;
     /// <summary>
+    /// v5.5.0 contrast for the system tray (clock, volume, network) over the scene: auto (light mode: white tray via
+    /// TaskbarTap, or a light plate when that is unavailable), plate (always a contrast plate, tray untouched), off.
+    /// </summary>
+    public string TrayContrast { get; set; } = AudioTaskbar.TrayContrast.Auto;
+    /// <summary>
     /// spring | summer | autumn | winter (fixed), cycle ("Tự đổi mùa": a new season every <see cref="SeasonCycleMinutes"/>)
     /// or real ("Thực tế": the real season for today's date at the scene's location, see <see cref="Seasons.RealAt"/>).
     /// Summer is the look of earlier versions.
@@ -235,6 +240,7 @@ public sealed class AppConfig
         Intensity = Math.Clamp(Intensity, 0.25f, 2f);
         IdleFadeSeconds = Math.Clamp(IdleFadeSeconds, 0.3f, 8f);
         IconSafePadding = Math.Clamp(IconSafePadding, 0, 200);
+        TrayContrast = AudioTaskbar.TrayContrast.Normalize(TrayContrast);
         WeatherRefreshMinutes = Math.Clamp(WeatherRefreshMinutes, 5, 120);
         TrainCrossingMinutes = float.IsFinite(TrainCrossingMinutes) ? Math.Clamp(TrainCrossingMinutes, 0.25f, 240f) : DefaultTrainCycleMinutes;
         AirplaneCycleMinutes = float.IsFinite(AirplaneCycleMinutes) && AirplaneCycleMinutes > 0f

@@ -14,6 +14,11 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     private readonly WeatherService _weather = new();
     private readonly TaskbarTransparency _transparency = new();
     private readonly TaskbarTapHost _tap = new();
+    // v5.5.0 light-mode tray contrast (see TrayContrast).
+    private readonly TrayThemeSignal _trayTheme = new();
+    private TrayAid _trayAid = TrayAid.None;
+    private DateTime _trayCheckAt = DateTime.MinValue;
+    private string _trayLogged = "";
     private readonly EventWaitHandle _cmdFusionOn = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.FusionOn");
     private readonly EventWaitHandle _cmdFusionOff = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.FusionOff");
     private readonly EventWaitHandle _cmdToggle = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.Toggle");
@@ -181,6 +186,8 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             try { _tray.ShowBalloonTip(8000, S.AppName, S.BalloonRestartExplorerOnce, ToolTipIcon.Info); } catch { }
         }
 
+        // Before the first attach/Apply, so the TAP already knows whether the light-mode tray should be white.
+        _trayTheme.Publish(TrayContrast.WantsWhiteTray(_cfg.TrayContrast, TrayContrast.SystemUsesLightTheme()));
         SyncOverlays();
         if (WantsSealedTaskbar())
             TryEnableFusion(initial: true);
@@ -495,6 +502,15 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         scene.DropDownItems.Add(MakeToggle(S.TrayAmbient, () => _cfg.ShowAmbientDetails, v => { _cfg.ShowAmbientDetails = v; Persist(); }));
         scene.DropDownItems.Add(MakeToggle(S.TrayWeatherEffects, () => _cfg.ShowWeatherEffects, v => { _cfg.ShowWeatherEffects = v; Persist(); }));
         scene.DropDownItems.Add(MakeToggle(TrayMenuModel.IconPaddingText, () => _cfg.ShowIconPadding, v => { _cfg.ShowIconPadding = v; Persist(); }));
+        var contrast = new ToolStripMenuItem(S.TrayContrastMenu);
+        foreach (var (id, label) in TrayMenuModel.TrayContrasts)
+        {
+            var it = new ToolStripMenuItem(label);
+            it.Click += (_, _) => { _cfg.TrayContrast = id; _cfg.Normalize(); _trayCheckAt = DateTime.MinValue; Persist(); };
+            it.Paint += (_, _) => { try { it.Checked = _cfg.TrayContrast == id; } catch { } };
+            contrast.DropDownItems.Add(it);
+        }
+        scene.DropDownItems.Add(contrast);
         return scene;
     }
 
@@ -914,6 +930,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
             Log($"Region: {region.Id} ({region.NameVi}) mode={cfg.RegionMode} location='{weather?.LocationName}'");
         }
         var moodNow = SceneClock.Compose(weather, cfg, DateTime.Now);
+        UpdateTrayContrast(cfg);
 
         foreach (var overlay in _overlays)
         {
@@ -954,7 +971,8 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
                 Fused = _fused,
                 BehindOk = overlay.BehindOk,
                 ShowWeather = showWeather,
-                Region = region
+                Region = region,
+                TrayAid = _trayAid
             });
             if (checkZ) overlay.ReassertZ(_fused);
 
@@ -1537,6 +1555,29 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         try { BeginInvoke(ExitApp); } catch { }
     }
 
+    /// <summary>
+    /// Once a second: follow the system theme and the trayContrast setting. Tells the TAP whether the tray should be
+    /// white (it reapplies only when the wish changed) and picks the plate the overlay draws behind the tray.
+    /// </summary>
+    private void UpdateTrayContrast(AppConfig cfg)
+    {
+        var now = DateTime.UtcNow;
+        if (now < _trayCheckAt) return;
+        _trayCheckAt = now.AddSeconds(1);
+        bool light = TrayContrast.SystemUsesLightTheme();
+        bool behind = _fused && _overlays.Any(o => o.BehindOk);
+        if (_trayTheme.Publish(TrayContrast.WantsWhiteTray(cfg.TrayContrast, light)) && _tap.IsAttached && _fused && !_exiting)
+            Task.Run(() => _tap.RequestApply(Log));
+        bool themed = TrayThemeSignal.TrayThemedByTap();
+        _trayAid = TrayContrast.Decide(cfg.TrayContrast, light, behind, themed);
+        string key = cfg.TrayContrast + "|" + light + "|" + behind + "|" + themed + "|" + _trayAid;
+        if (key != _trayLogged)
+        {
+            _trayLogged = key;
+            Log($"Tray contrast: mode={cfg.TrayContrast} lightMode={light} behind={behind} tapWhiteTray={themed} plate={_trayAid}");
+        }
+    }
+
     private void ExitApp()
     {
         if (_exiting) return;
@@ -1561,6 +1602,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         try { _layout.Dispose(); } catch { }
         try { _tap.Shutdown(Log); } catch (Exception ex) { Log("TAP shutdown: " + ex.Message); }
         _transparency.Restore();
+        try { _trayTheme.Dispose(); } catch { }
         Log("Taskbar appearance restored.");
         _weather.Dispose();
         try { _cmdFusionOn.Dispose(); _cmdFusionOff.Dispose(); _cmdToggle.Dispose(); _cmdPreview.Dispose(); _cmdExit.Dispose(); _cmdShowPortal.Dispose(); } catch { }

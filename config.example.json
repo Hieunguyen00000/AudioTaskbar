@@ -48,6 +48,8 @@
   "season": "summer",
   "seasonCycleMinutes": 30,
   "showIconPadding": true,
+  // v5.5.0: khay hệ thống (đồng hồ, loa, mạng) trên cảnh — "auto" (chế độ sáng: khay trắng qua TaskbarTap, không được thì vẽ nền sáng) | "plate" (luôn vẽ nền tương phản) | "off"
+  "trayContrast": "auto",
   // weatherPreview = "random" (Ngẫu nhiên) đổi thời tiết sau mỗi weatherCycleRandomMinutes phút (0.5–1440; mặc định 12.5)
   "weatherCycleRandomMinutes": 12.5,
   // âm thanh nền 0–100. Âm lượng tổng MẶC ĐỊNH = 0 (im lặng) và chỉ do bạn chỉnh.

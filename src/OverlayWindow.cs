@@ -16,6 +16,8 @@ internal sealed class FrameContext
     public bool BehindOk { get; init; }       // visualizer is actually below Shell_TrayWnd
     public bool ShowWeather { get; init; }
     public RegionProfile Region { get; init; } = RegionCatalog.Default;
+    /// <summary>v5.5.0: contrast plate behind the system tray (see <see cref="TrayContrast"/>).</summary>
+    public TrayAid TrayAid { get; init; }
 }
 
 internal sealed class OverlayWindow : Form
@@ -149,6 +151,8 @@ internal sealed class OverlayWindow : Form
 
             if (behind && ctx.Cfg.ShowIconPadding)
                 DimUnderIcons(g, ctx);
+            if (behind && ctx.TrayAid != TrayAid.None)
+                TrayContrast.DrawPlate(g, TrayContrast.PlateRect(ctx.Regions.Tray, barRect, s), ctx.TrayAid, s);
 
             if (ctx.ShowWeather && _badgeLevel >= 0 && !_badgeRect.IsEmpty)
             {

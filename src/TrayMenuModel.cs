@@ -48,4 +48,8 @@ internal static class TrayMenuModel
     public static IReadOnlyList<(string Id, string Label)> Times => TimeIds.Select(id => (id, S.Time(id))).ToArray();
 
     public static string IconPaddingText => S.TrayIconPadding;
+
+    /// <summary>v5.5.0 "Độ tương phản khay hệ thống": auto (default), plate, off.</summary>
+    public static IReadOnlyList<(string Id, string Label)> TrayContrasts
+        => TrayContrast.Ids.Select(id => (id, S.TrayContrastOption(id))).ToArray();
 }

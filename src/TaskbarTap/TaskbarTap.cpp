@@ -54,6 +54,27 @@ static const wchar_t kExactRestoreEvent[] = L"Local\\AudioTaskbar.Tap.ExactResto
 // worker hands the stock taskbar back by itself.
 static const wchar_t kHostLeaseMutex[] = L"Local\\AudioTaskbar.Tap.HostLease";
 static HANDLE g_exactRestore = nullptr;
+// Light-mode tray (v5.5.0): with the stock fill hidden, Windows' black light-mode tray glyphs and clock sit on the
+// scene. While the host holds this event set, the tray root gets RequestedTheme=Dark (white glyphs and text, like
+// the stock dark taskbar). The value in effect is captured first and written back on restore, like every patch.
+static const wchar_t kTrayDarkEvent[] = L"Local\\AudioTaskbar.Tap.TrayDark";
+// Created at DLL load; set while at least one tray element carries our RequestedTheme, reset otherwise.
+static const wchar_t kTrayThemedEvent[] = L"Local\\AudioTaskbar.Tap.TrayThemed";
+static HANDLE g_trayThemed = nullptr;
+
+static bool TrayDarkWanted()
+{
+    HANDLE h = OpenEventW(SYNCHRONIZE, FALSE, kTrayDarkEvent);
+    if (!h) return false;
+    bool on = WaitForSingleObject(h, 0) == WAIT_OBJECT_0;
+    CloseHandle(h);
+    return on;
+}
+
+static bool IsTrayRoot(const wchar_t* name, const wchar_t* type)
+{
+    return lstrcmpiW(type, L"SystemTray.SystemTrayFrame") == 0 || lstrcmpiW(name, L"SystemTrayFrameGrid") == 0;
+}
 static HANDLE g_alive = nullptr;
 static HANDLE g_loaded = nullptr;
 static HWND g_msgWnd = nullptr;
@@ -149,7 +170,8 @@ struct PatchRecord
 {
     InstanceHandle element;
     wchar_t elementType[kTextMax];
-    bool isFill;              // BackgroundFill, else BackgroundStroke
+    bool isFill;              // BackgroundFill, else BackgroundStroke (or the tray root)
+    bool isTray;              // tray root: RequestedTheme patch, only while the host asks for it
     bool active;              // our value is on the element right now
     bool removed;             // element left the tree: never touch its handle again
     bool viaOpacity;          // Opacity=0 patch (else legacy Fill / Visibility)
@@ -176,6 +198,7 @@ struct PropSnapshot
 
 static const int kMaxPatches = 32;
 static const int kMaxLogNames = 48;
+static const int kMaxLogTray = 24;
 
 static void FreeChain(PropertyChainSource* sources, unsigned int sourceCount,
                       PropertyChainValue* props, unsigned int propCount)
@@ -276,6 +299,7 @@ public:
             }
         }
         Log(L"Restored %d patched element(s) to their captured originals.", n);
+        UpdateTrayThemedSignal();
         WriteStatus(L"restored", 0, L"");
         HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, kRestoredEvent);
         if (ev) { SetEvent(ev); CloseHandle(ev); }
@@ -286,14 +310,23 @@ public:
         m_enabled = true;
         if (!m_svc) return;
         int n = 0;
+        bool wantTray = TrayDarkWanted();
         for (int i = 0; i < m_patchCount; ++i)
         {
             PatchRecord& r = m_patches[i];
             if (r.removed) continue;
+            if (r.isTray)
+            {
+                // Follows the host's request on every Apply: on when asked, back to the original when not.
+                if (wantTray && !r.active) ApplyRecord(r);
+                else if (!wantTray && r.active) RestoreRecord(r);
+                continue;
+            }
             // Already ours: patching again would capture our own value as the "original".
             if (r.active || SUCCEEDED(ApplyRecord(r))) ++n;
         }
-        Log(L"Reapplied %d element(s).", n);
+        UpdateTrayThemedSignal();
+        Log(L"Reapplied %d element(s); light-mode tray %s.", n, wantTray ? L"on" : L"off");
         WriteStatus(n > 0 ? L"patched" : L"reapply-empty", n, L"");
         HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, kAppliedEvent);
         if (ev) { SetEvent(ev); CloseHandle(ev); }
@@ -311,12 +344,22 @@ public:
         if (m_svc) { m_svc->Release(); m_svc = nullptr; }
     }
 
+    // Background patches only: the host treats "patched > 0" as a working fill patch.
     int ActivePatches() const
     {
         int n = 0;
         for (int i = 0; i < m_patchCount; ++i)
-            if (m_patches[i].active) ++n;
+            if (m_patches[i].active && !m_patches[i].isTray) ++n;
         return n;
+    }
+
+    void UpdateTrayThemedSignal()
+    {
+        if (!g_trayThemed) return;
+        bool any = false;
+        for (int i = 0; i < m_patchCount && !any; ++i)
+            any = m_patches[i].isTray && m_patches[i].active && !m_patches[i].removed;
+        if (any) SetEvent(g_trayThemed); else ResetEvent(g_trayThemed);
     }
 
     // IUnknown
@@ -358,6 +401,7 @@ public:
                     m_patches[i].removed = true;
                 }
             }
+            UpdateTrayThemedSignal();
             return S_OK;
         }
 
@@ -376,11 +420,18 @@ public:
             }
         }
 
+        if (m_loggedTray < kMaxLogTray && wcsncmp(type, L"SystemTray.", 11) == 0)
+        {
+            Log(L"tray add name='%s' type='%s'", name, type);
+            ++m_loggedTray;
+        }
+
         bool isFill = (lstrcmpiW(name, L"BackgroundFill") == 0);
         bool isStroke = (lstrcmpiW(name, L"BackgroundStroke") == 0);
-        if (!isFill && !isStroke) return S_OK;
+        bool isTray = !isFill && !isStroke && IsTrayRoot(name, type);
+        if (!isFill && !isStroke && !isTray) return S_OK;
 
-        PatchRecord* r = FindOrAddRecord(element.Handle, type, isFill);
+        PatchRecord* r = FindOrAddRecord(element.Handle, type, isFill, isTray);
         if (!r) { Log(L"No room to track %s.", name); return S_OK; }
 
         if (!m_enabled)
@@ -391,6 +442,13 @@ public:
             return S_OK;
         }
         if (r->active) return S_OK;
+        if (isTray)
+        {
+            if (TrayDarkWanted() && SUCCEEDED(ApplyRecord(*r)))
+                Log(L"Light-mode tray: RequestedTheme=Dark on '%s' type='%s'", name, type);
+            UpdateTrayThemedSignal();
+            return S_OK;
+        }
 
         HRESULT hr = ApplyRecord(*r);
         if (SUCCEEDED(hr))
@@ -416,7 +474,7 @@ public:
     }
 
 private:
-    PatchRecord* FindOrAddRecord(InstanceHandle element, const wchar_t* type, bool isFill)
+    PatchRecord* FindOrAddRecord(InstanceHandle element, const wchar_t* type, bool isFill, bool isTray)
     {
         for (int i = 0; i < m_patchCount; ++i)
             if (m_patches[i].element == element && !m_patches[i].removed)
@@ -428,6 +486,7 @@ private:
         rec.element = element;
         CopyText(rec.elementType, type);
         rec.isFill = isFill;
+        rec.isTray = isTray;
         return &rec;
     }
 
@@ -492,7 +551,7 @@ private:
         else
             r.restoreKind = RestoreClear; // nothing we can hold on to: best effort
         Log(L"Captured %s %s: source=%d null=%d handle=%d restore=%s value='%s'",
-            r.isFill ? L"BackgroundFill" : L"BackgroundStroke", what, snap.source, snap.isNull ? 1 : 0,
+            r.isTray ? L"SystemTray" : (r.isFill ? L"BackgroundFill" : L"BackgroundStroke"), what, snap.source, snap.isNull ? 1 : 0,
             snap.isHandle ? 1 : 0,
             r.restoreKind == RestoreClear ? L"clear" : (r.restoreKind == RestoreHandle ? L"handle" : L"text"),
             snap.value);
@@ -538,10 +597,39 @@ private:
         return hr;
     }
 
+    // Tray root: capture RequestedTheme, then set Dark so the light-mode glyphs and clock render white.
+    HRESULT ApplyTrayTheme(PatchRecord& r)
+    {
+        PropSnapshot snap;
+        HRESULT hr = ReadProperty(r.element, L"RequestedTheme", &snap);
+        if (FAILED(hr)) { Log(L"Light-mode tray: RequestedTheme not found hr=0x%08X", hr); return hr; }
+        const wchar_t* types[] = { snap.valueType, L"Windows.UI.Xaml.ElementTheme", L"Microsoft.UI.Xaml.ElementTheme" };
+        InstanceHandle val = 0;
+        hr = E_FAIL;
+        for (int i = 0; i < 3 && FAILED(hr); ++i)
+        {
+            if (!types[i] || !types[i][0]) continue;
+            BSTR t = SysAllocString(types[i]);
+            BSTR v = SysAllocString(L"Dark");
+            if (t && v) hr = m_svc->CreateInstance(t, v, &val);
+            if (t) SysFreeString(t);
+            if (v) SysFreeString(v);
+        }
+        if (FAILED(hr)) { Log(L"Light-mode tray: could not create ElementTheme.Dark hr=0x%08X", hr); return hr; }
+        Capture(r, snap, L"RequestedTheme");
+        hr = m_svc->SetProperty(r.element, val, snap.index);
+        if (FAILED(hr)) { Log(L"Light-mode tray: SetProperty failed hr=0x%08X", hr); return hr; }
+        r.viaOpacity = false;
+        r.propIndex = snap.index;
+        r.active = true;
+        return S_OK;
+    }
+
     // Capture the value in effect, then put ours on. Opacity first; Fill / Visibility only as a fallback.
     HRESULT ApplyRecord(PatchRecord& r)
     {
         if (!m_svc || r.removed) return E_FAIL;
+        if (r.isTray) return ApplyTrayTheme(r);
         PropSnapshot snap;
         InstanceHandle val = 0;
         HRESULT hr = ReadProperty(r.element, L"Opacity", &snap);
@@ -635,6 +723,7 @@ private:
     PatchRecord m_patches[kMaxPatches];
     int m_patchCount;
     int m_loggedNames;
+    int m_loggedTray = 0;
     bool m_advised;
     volatile bool m_enabled;
 };
@@ -947,6 +1036,7 @@ extern "C" BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID)
         DisableThreadLibraryCalls(h);
         if (!g_loaded) g_loaded = CreateEventW(nullptr, TRUE, FALSE, kLoadedEvent);
         if (!g_exactRestore) g_exactRestore = CreateEventW(nullptr, TRUE, FALSE, kExactRestoreEvent);
+        if (!g_trayThemed) g_trayThemed = CreateEventW(nullptr, TRUE, FALSE, kTrayThemedEvent);
         Log(L"TaskbarTap loaded in PID %u", GetCurrentProcessId());
     }
     else if (reason == DLL_PROCESS_DETACH)

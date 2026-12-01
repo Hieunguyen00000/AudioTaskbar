@@ -226,6 +226,8 @@ internal static class S
     public static string TrayAmbient => Get();
     public static string TrayWeatherEffects => Get();
     public static string TrayIconPadding => Get();
+    public static string TrayContrastMenu => Get();
+    public static string TrayContrastOption(string id) => Key("TrayContrast." + id);
     public static string TrayTimeCycle(string length) => F(nameof(TrayTimeCycle), length);
     public static string TrayWeatherFollowsRegion => Get();
     public static string TipOn => Get();
@@ -399,6 +401,10 @@ internal static class S
         [nameof(TrayTraffic)] = new[] { "Giao thông đặc trưng khu vực", "Local traffic of the region", "地域ならではの交通", "当地特色交通" },
         [nameof(TrayAmbient)] = new[] { "Chim, đèn phố, cánh hoa", "Birds, street lights, petals", "鳥、街灯、花びら", "飞鸟、路灯、花瓣" },
         [nameof(TrayWeatherEffects)] = new[] { "Hiệu ứng thời tiết (mưa, mây, sấm, sương)", "Weather effects (rain, clouds, thunder, fog)", "天気エフェクト（雨、雲、雷、霧）", "天气效果（雨、云、雷、雾）" },
+        [nameof(TrayContrastMenu)] = new[] { "Độ tương phản khay hệ thống", "System tray contrast", "システム トレイのコントラスト", "系统托盘对比度" },
+        ["TrayContrast.auto"] = new[] { "Tự động (khay màu trắng ở chế độ sáng)", "Auto (white tray in light mode)", "自動 (ライト モードでトレイを白に)", "自动（浅色模式下托盘为白色）" },
+        ["TrayContrast.plate"] = new[] { "Nền tương phản sau khay", "Contrast plate behind the tray", "トレイの背後にコントラスト プレート", "托盘后方的对比底板" },
+        ["TrayContrast.off"] = new[] { "Tắt (như Windows)", "Off (as Windows draws it)", "オフ (Windows のまま)", "关闭（保持 Windows 原样）" },
         [nameof(TrayIconPadding)] = new[] { "Vùng đệm xám quanh icon", "Gray padding around icons", "アイコンの周りのグレーの余白", "图标周围的灰色衬底" },
         [nameof(TrayTimeCycle)] = new[] { "Theo chu kỳ ({0}/ngày)", "Cycle ({0}/day)", "周期（{0}/日）", "周期（{0}/天）" },
         [nameof(TrayWeatherFollowsRegion)] = new[] { "Thời tiết theo khu vực đã chọn", "Weather of the chosen region", "選んだ地域の天気を使う", "使用所选地区的天气" },
