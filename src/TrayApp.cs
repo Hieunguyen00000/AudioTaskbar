@@ -19,6 +19,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
     private TrayAid _trayAid = TrayAid.None;
     private DateTime _trayCheckAt = DateTime.MinValue;
     private string _trayLogged = "";
+    private bool _explorerRestartHinted;   // one "restart Explorer once" balloon per run
     private readonly EventWaitHandle _cmdFusionOn = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.FusionOn");
     private readonly EventWaitHandle _cmdFusionOff = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.FusionOff");
     private readonly EventWaitHandle _cmdToggle = new(false, EventResetMode.AutoReset, @"Local\AudioTaskbar.Cmd.Toggle");
@@ -183,7 +184,7 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         if (TaskbarRestorePolicy.NeedsExplorerRestartForExactRestore(TaskbarTapHost.TapV3Loaded(), NamedEventTapChannel.ExactRestoreLoaded()))
         {
             Log("TAP: Explorer still holds an older TaskbarTap (without exact restore), which clears the stock taskbar fill on restore. Restart Explorer (or sign out) once so the taskbar comes back fully when the app quits.");
-            try { _tray.ShowBalloonTip(8000, S.AppName, S.BalloonRestartExplorerOnce, ToolTipIcon.Info); } catch { }
+            HintExplorerRestart();
         }
 
         // Before the first attach/Apply, so the TAP already knows whether the light-mode tray should be white.
@@ -1568,14 +1569,28 @@ internal sealed class TrayApp : ApplicationContext, IPortalHost
         bool behind = _fused && _overlays.Any(o => o.BehindOk);
         if (_trayTheme.Publish(TrayContrast.WantsWhiteTray(cfg.TrayContrast, light)) && _tap.IsAttached && _fused && !_exiting)
             Task.Run(() => _tap.RequestApply(Log));
+        bool wantsWhite = TrayContrast.WantsWhiteTray(cfg.TrayContrast, light);
         bool themed = TrayThemeSignal.TrayThemedByTap();
-        _trayAid = TrayContrast.Decide(cfg.TrayContrast, light, behind, themed);
-        string key = cfg.TrayContrast + "|" + light + "|" + behind + "|" + themed + "|" + _trayAid;
+        bool whiteText = TrayThemeSignal.WhiteTextLoaded();
+        _trayAid = TrayContrast.Decide(cfg.TrayContrast, light, behind);
+        string key = cfg.TrayContrast + "|" + light + "|" + behind + "|" + themed + "|" + whiteText + "|" + _trayAid;
         if (key != _trayLogged)
         {
             _trayLogged = key;
-            Log($"Tray contrast: mode={cfg.TrayContrast} lightMode={light} behind={behind} tapWhiteTray={themed} plate={_trayAid}");
+            Log($"Tray contrast: mode={cfg.TrayContrast} lightMode={light} behind={behind} tapWhiteTray={themed} tapWhiteText={whiteText} plate={_trayAid}");
         }
+        if (!_explorerRestartHinted && TrayContrast.NeedsExplorerRestartForWhiteTray(wantsWhite, TaskbarTapHost.TapV3Loaded(), whiteText))
+        {
+            Log("Tray contrast: Explorer still holds an older TaskbarTap that cannot make the tray text white. Restart Explorer (or sign out) once so the new TaskbarTap loads.");
+            HintExplorerRestart();
+        }
+    }
+
+    private void HintExplorerRestart()
+    {
+        if (_explorerRestartHinted) return;
+        _explorerRestartHinted = true;
+        try { _tray.ShowBalloonTip(8000, S.AppName, S.BalloonRestartExplorerOnce, ToolTipIcon.Info); } catch { }
     }
 
     private void ExitApp()

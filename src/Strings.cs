@@ -402,8 +402,8 @@ internal static class S
         [nameof(TrayAmbient)] = new[] { "Chim, đèn phố, cánh hoa", "Birds, street lights, petals", "鳥、街灯、花びら", "飞鸟、路灯、花瓣" },
         [nameof(TrayWeatherEffects)] = new[] { "Hiệu ứng thời tiết (mưa, mây, sấm, sương)", "Weather effects (rain, clouds, thunder, fog)", "天気エフェクト（雨、雲、雷、霧）", "天气效果（雨、云、雷、雾）" },
         [nameof(TrayContrastMenu)] = new[] { "Độ tương phản khay hệ thống", "System tray contrast", "システム トレイのコントラスト", "系统托盘对比度" },
-        ["TrayContrast.auto"] = new[] { "Tự động (khay màu trắng ở chế độ sáng)", "Auto (white tray in light mode)", "自動 (ライト モードでトレイを白に)", "自动（浅色模式下托盘为白色）" },
-        ["TrayContrast.plate"] = new[] { "Nền tương phản sau khay", "Contrast plate behind the tray", "トレイの背後にコントラスト プレート", "托盘后方的对比底板" },
+        ["TrayContrast.auto"] = new[] { "Chữ và biểu tượng trắng (mặc định)", "White text and icons (default)", "白い文字とアイコン (既定)", "白色文字和图标（默认）" },
+        ["TrayContrast.plate"] = new[] { "Giữ màu Windows, thêm nền tương phản", "Keep Windows colours, add a contrast plate", "Windows の色のまま、コントラスト プレートを追加", "保留 Windows 颜色，添加对比底板" },
         ["TrayContrast.off"] = new[] { "Tắt (như Windows)", "Off (as Windows draws it)", "オフ (Windows のまま)", "关闭（保持 Windows 原样）" },
         [nameof(TrayIconPadding)] = new[] { "Vùng đệm xám quanh icon", "Gray padding around icons", "アイコンの周りのグレーの余白", "图标周围的灰色衬底" },
         [nameof(TrayTimeCycle)] = new[] { "Theo chu kỳ ({0}/ngày)", "Cycle ({0}/day)", "周期（{0}/日）", "周期（{0}/天）" },
@@ -420,10 +420,10 @@ internal static class S
         [nameof(BalloonReloaded)] = new[] { "Đã tải lại cấu hình.", "Settings reloaded.", "設定を再読み込みしました。", "已重新加载设置。" },
         [nameof(BalloonRestartExplorerOnce)] = new[]
         {
-            "Để thanh taskbar trở lại đúng như cũ khi thoát app, hãy khởi động lại Windows Explorer hoặc đăng xuất một lần.",
-            "To have the taskbar come back exactly as it was when you quit, restart Windows Explorer or sign out once.",
-            "終了時にタスクバーを元どおりに戻すため、Windows エクスプローラーを一度再起動するか、サインアウトしてください。",
-            "为了在退出时让任务栏完全恢复原样，请重启一次 Windows 资源管理器或注销一次。"
+            "Hãy khởi động lại Windows Explorer hoặc đăng xuất một lần để nạp TaskbarTap mới: chữ và biểu tượng khay luôn trắng ở chế độ sáng, và taskbar trở lại đúng như cũ khi thoát app.",
+            "Restart Windows Explorer or sign out once so the new TaskbarTap loads: tray text and icons stay white in light mode, and the taskbar comes back exactly as it was when you quit.",
+            "新しい TaskbarTap を読み込むため、Windows エクスプローラーを一度再起動するか、サインアウトしてください。ライト モードでもトレイの文字とアイコンが白になり、終了時にタスクバーが元どおりに戻ります。",
+            "请重启一次 Windows 资源管理器或注销一次以加载新的 TaskbarTap：浅色模式下托盘文字和图标保持白色，退出时任务栏也会完全恢复原样。"
         },
         [nameof(CrashMessage)] = new[]
         {

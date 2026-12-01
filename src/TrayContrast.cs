@@ -10,11 +10,12 @@ internal enum TrayAid { None, LightPlate, DarkPlate }
 /// v5.5.0: keep the system tray readable over the scene. With the stock taskbar fill hidden, Windows' light-mode
 /// tray (black glyphs and clock) sat directly on the scene and sank into it.
 /// <list type="bullet">
-/// <item><c>auto</c> (default): in light mode TaskbarTap gives the tray root <c>RequestedTheme=Dark</c>, so the tray
-/// renders white exactly like the stock dark taskbar; the original value is captured and written back on restore,
-/// quit or kill. When the TAP in Explorer cannot do that (older copy, element not found), a light plate is drawn
-/// behind the tray instead.</item>
-/// <item><c>plate</c>: never touch the tray; draw a plate in the opposite tone of the system foreground
+/// <item><c>auto</c> (default): in light mode the tray text and system glyphs are always white, with no plate.
+/// TaskbarTap gives the tray root <c>RequestedTheme=Dark</c> and puts a white <c>Foreground</c> on every tray
+/// TextBlock / FontIcon that still renders dark (clock, date, chevron, network, volume, battery). Every value is
+/// captured first and written back on effect off, quit or kill. An older TaskbarTap left in Explorer cannot do this;
+/// the app then asks for one Explorer restart instead of drawing anything.</item>
+/// <item><c>plate</c> (opt-in): never touch the tray; keep Windows' colours and draw a plate in the opposite tone
 /// (light behind black light-mode glyphs, dark behind white dark-mode glyphs).</item>
 /// <item><c>off</c>: earlier behaviour.</item>
 /// </list>
@@ -39,18 +40,21 @@ internal static class TrayContrast
 
     /// <summary>
     /// Plate behind the tray for this frame. Only while the scene is really under the taskbar (in icon-safe mode the
-    /// stock bar shows under the icons and Windows' own contrast applies).
+    /// stock bar shows under the icons and Windows' own contrast applies), and only for the opt-in <c>plate</c>.
+    /// Auto never draws one: its answer is white text, and a light plate would hide white text again.
     /// </summary>
-    public static TrayAid Decide(string mode, bool systemLight, bool behindTaskbar, bool trayThemedByTap)
+    public static TrayAid Decide(string mode, bool systemLight, bool behindTaskbar)
     {
-        if (!behindTaskbar) return TrayAid.None;
-        return Normalize(mode) switch
-        {
-            Off => TrayAid.None,
-            Plate => systemLight ? TrayAid.LightPlate : TrayAid.DarkPlate,
-            _ => systemLight && !trayThemedByTap ? TrayAid.LightPlate : TrayAid.None,
-        };
+        if (!behindTaskbar || Normalize(mode) != Plate) return TrayAid.None;
+        return systemLight ? TrayAid.LightPlate : TrayAid.DarkPlate;
     }
+
+    /// <summary>
+    /// White tray text is wanted, but the TaskbarTap Explorer holds is an older copy without it (it stays until
+    /// Explorer restarts, and the app reuses it): ask for one Explorer restart.
+    /// </summary>
+    public static bool NeedsExplorerRestartForWhiteTray(bool wantsWhite, bool tapLoaded, bool whiteTextLoaded)
+        => wantsWhite && tapLoaded && !whiteTextLoaded;
 
     /// <summary>The colour Windows draws tray glyphs and the clock in for this plate's theme.</summary>
     public static Color GlyphColor(TrayAid aid) => aid == TrayAid.LightPlate ? Color.Black : Color.White;
@@ -149,6 +153,8 @@ internal sealed class TrayThemeSignal : IDisposable
 {
     internal const string TrayDarkName = "Local\\AudioTaskbar.Tap.TrayDark";
     internal const string TrayThemedName = "Local\\AudioTaskbar.Tap.TrayThemed";
+    /// <summary>Created by a TaskbarTap that can put white text on the tray (v5.5.0 second pass).</summary>
+    internal const string TrayWhiteName = "Local\\AudioTaskbar.Tap.TrayWhite2";
 
     private readonly EventWaitHandle? _want;
     private bool? _last;
@@ -175,6 +181,18 @@ internal sealed class TrayThemeSignal : IDisposable
         {
             if (!EventWaitHandle.TryOpenExisting(name, out var ev)) return false;
             using (ev) return ev.WaitOne(0);
+        }
+        catch { return false; }
+    }
+
+    /// <summary>The TaskbarTap in Explorer can make the tray text white.</summary>
+    public static bool WhiteTextLoaded(string name = TrayWhiteName)
+    {
+        try
+        {
+            if (!EventWaitHandle.TryOpenExisting(name, out var ev)) return false;
+            ev.Dispose();
+            return true;
         }
         catch { return false; }
     }
